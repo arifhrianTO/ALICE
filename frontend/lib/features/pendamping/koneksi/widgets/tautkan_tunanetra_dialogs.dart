@@ -63,12 +63,12 @@ class _TautkanDialog extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Material(
-            color: kFieldBg,
+            color: Colors.white,
             elevation: 6,
             shadowColor: Colors.black38,
             borderRadius: BorderRadius.circular(20),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
+              padding: const EdgeInsets.fromLTRB(14, 32, 14, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -98,12 +98,12 @@ class _TautkanDialog extends StatelessWidget {
 
                   // ---- Teks konfirmasi ----
                   const Text(
-                    'Apakah ada ingin bertaut dengan',
+                    'Apakah Anda ingin bertaut dengan',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w400,
-                      color: Color(0xFF333333),
+                      color: Colors.black87,
                     ),
                   ),
                   const SizedBox(height: 4),
