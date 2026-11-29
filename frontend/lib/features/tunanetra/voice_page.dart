@@ -1879,9 +1879,10 @@ enum _RequestStage { idle, decide, confirm }
 ///   - [confirmation] false -> menanyakan "Setuju / Tolak".
 ///   - [confirmation] true  -> menanyakan "Yakin?" sebelum jawaban dikirim.
 ///
-/// Sengaja dibuat besar dan kontras tinggi supaya ramah pembaca layar
-/// (TalkBack) dan mudah ditekan. Lapisan gelap di belakang menahan
-/// sentuhan agar pengguna tidak tanpa sengaja menekan halaman di baliknya.
+/// Lapisan gelap di belakang menahan sentuhan agar pengguna tidak tanpa
+/// sengaja menekan halaman di baliknya. Tampilan kartu mengikuti desain:
+/// lingkaran ungu tua berisi ikon, judul, penjelasan, dua tombol
+/// berdampingan, lalu petunjuk jawaban suara.
 class _RequestOverlay extends StatelessWidget {
   final String companionName;
   final String? scheduleSummary;
@@ -1903,9 +1904,25 @@ class _RequestOverlay extends StatelessWidget {
 
   bool get _isSchedule => scheduleSummary != null;
 
+  /// Jenis jadwal untuk permintaan jadwal, mis. "permintaan penghapusan jadwal".
+  String get _scheduleKind {
+    if (scheduleSummary!.startsWith('Permintaan penghapusan')) {
+      return 'permintaan penghapusan jadwal';
+    }
+    if (scheduleSummary!.startsWith('Permintaan perubahan')) {
+      return 'permintaan perubahan jadwal';
+    }
+    return 'permintaan penambahan jadwal';
+  }
+
   String get _title {
-    if (confirmation) return 'Konfirmasi Jawaban';
-    if (!_isSchedule) return 'Permintaan Tautan Baru';
+    if (confirmation) {
+      if (_isSchedule) {
+        return accepting ? 'Terima $_scheduleKind?' : 'Tolak $_scheduleKind?';
+      }
+      return accepting ? 'Terima tautan akun?' : 'Tolak permintaan penautan?';
+    }
+    if (!_isSchedule) return 'Permintaan Penautan';
 
     if (scheduleSummary!.startsWith('Permintaan penghapusan')) {
       return 'Permintaan Penghapusan Jadwal';
@@ -1918,45 +1935,43 @@ class _RequestOverlay extends StatelessWidget {
     return 'Permintaan Penambahan Jadwal';
   }
 
-String get _message {
-  if (!confirmation) {
+  String get _message {
+    if (!confirmation) {
+      if (_isSchedule) {
+        return '$companionName mengajukan permintaan jadwal berikut:';
+      }
+
+      return '$companionName ingin menautkan akunnya dengan Anda.';
+    }
+
+    final String kind;
     if (_isSchedule) {
-      return '$companionName mengajukan permintaan jadwal berikut:';
-    }
-
-    return '$companionName ingin menautkan akun dengan Anda.';
-  }
-
-  String kind;
-
-  if (_isSchedule) {
-    if (scheduleSummary!.startsWith('Permintaan penghapusan')) {
-      kind = 'permintaan penghapusan jadwal';
-    } else if (scheduleSummary!.startsWith('Permintaan perubahan')) {
-      kind = 'permintaan perubahan jadwal';
+      kind = _scheduleKind;
     } else {
-      kind = 'permintaan penambahan jadwal';
+      kind = accepting ? 'tautan' : 'permintaan penautan';
     }
-  } else {
-    kind = 'tautan';
-  }
 
-  return accepting
-      ? 'Yakin ingin MENERIMA $kind dari $companionName?'
-      : 'Yakin ingin MENOLAK $kind dari $companionName?';
-}
+    return accepting
+        ? 'Apakah Anda yakin ingin MENERIMA $kind dari $companionName?'
+        : 'Apakah Anda yakin ingin MENOLAK $kind dari $companionName?';
+  }
 
   String get _hint {
     if (!confirmation) {
-      return 'Anda bisa menjawab dengan suara: "setuju" atau "tolak".';
+      return 'Anda bisa menjawab dengan suara: “setuju” atau “tolak”';
     }
 
-    return 'Jawab dengan suara: "ya" untuk melanjutkan, atau "tidak" untuk membatalkan.';
+    return 'Anda bisa menjawab dengan suara: “Ya” atau “tidak”';
+  }
+
+  IconData get _icon {
+    if (!confirmation) return Icons.link_rounded;
+    return accepting ? Icons.check_rounded : Icons.close_rounded;
   }
 
   String get _primaryLabel {
     if (!confirmation) return 'Setuju';
-    return accepting ? 'Ya, Terima' : 'Ya, Tolak';
+    return accepting ? 'Ya, terima' : 'Ya, tolak';
   }
 
   String get _secondaryLabel => confirmation ? 'Batal' : 'Tolak';
@@ -1982,169 +1997,211 @@ String get _message {
           Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-              child: Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 84,
-                        height: 84,
-                        decoration: const BoxDecoration(
-                          color: kLightPurple,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          confirmation
-                              ? Icons.help_outline_rounded
-                              : Icons.link_rounded,
-                          color: kDarkPurple,
-                          size: 44,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        _title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: kTextPurple,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        _message,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          height: 1.4,
-                          color: Color(0xFF444455),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      
-if (_isSchedule) ...[
-  const SizedBox(height: 16),
-  Container(
-    width: double.infinity,
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(
-        color: const Color(0xFFE5E5E5),
-        width: 1,
-      ),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Detail Jadwal',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF333333),
-          ),
-        ),
-        const SizedBox(height: 12),
-        ...scheduleSummary!
-            .split('\n')
-            .skip(1)
-            .where((line) => line.trim().isNotEmpty)
-            .map(
-              (line) {
-                final parts = line.split(':');
-                final hasLabel = parts.length > 1;
-
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        flex: 4,
-                        child: Text(
-                          hasLabel ? parts.first.trim() : '',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFF777777),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Material(
+                  color: const Color(0xFFFAFAFC),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 120,
+                          height: 120,
+                          decoration: const BoxDecoration(
+                            color: kTitleIndigo,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: (!confirmation && !_isSchedule)
+                                // Pop up permintaan penautan: gambar link.png
+                                ? const Image(
+                                    image: AssetImage('assets/icons/link.png'),
+                                    width: 64,
+                                    height: 64,
+                                    color: Colors.white,
+                                  )
+                                // Konfirmasi terima/tolak dan permintaan
+                                // jadwal: tetap memakai ikon bawaan.
+                                : Icon(
+                                    _icon,
+                                    color: Colors.white,
+                                    size: 64,
+                                  ),
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 6,
-                        child: Text(
-                          hasLabel
-                              ? parts.skip(1).join(':').trim()
-                              : line,
-                          textAlign: TextAlign.right,
+                        const SizedBox(height: 22),
+                        Text(
+                          _title,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF333333),
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black,
+                            height: 1.25,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-      ],
-    ),
-  ),
-],
-
-                      Text(
-                        _hint,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          height: 1.4,
-                          color: Color(0xFF777788),
+                        const SizedBox(height: 10),
+                        Text(
+                          _message,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            height: 1.4,
+                            color: Color(0xFF333344),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      if (busy)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 18),
-                          child: Column(
+                        if (_isSchedule) ...[
+                          const SizedBox(height: 16),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFE5E5E5),
+                                width: 1,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Detail Jadwal',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF333333),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                ...scheduleSummary!
+                                    .split('\n')
+                                    .skip(1)
+                                    .where((line) => line.trim().isNotEmpty)
+                                    .map(
+                                      (line) {
+                                        final parts = line.split(':');
+                                        final hasLabel = parts.length > 1;
+
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            bottom: 10,
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                flex: 4,
+                                                child: Text(
+                                                  hasLabel
+                                                      ? parts.first.trim()
+                                                      : '',
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    color: Color(0xFF777777),
+                                                  ),
+                                                ),
+                                              ),
+                                              Expanded(
+                                                flex: 6,
+                                                child: Text(
+                                                  hasLabel
+                                                      ? parts
+                                                          .skip(1)
+                                                          .join(':')
+                                                          .trim()
+                                                      : line,
+                                                  textAlign: TextAlign.right,
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight:
+                                                        FontWeight.w500,
+                                                    color: Color(0xFF333333),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        if (busy)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 18),
+                            child: Column(
+                              children: [
+                                CircularProgressIndicator(color: kPurple),
+                                SizedBox(height: 12),
+                                Text(
+                                  'Mengirim jawaban...',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    color: kTextPurple,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          Row(
                             children: [
-                              CircularProgressIndicator(color: kPurple),
-                              SizedBox(height: 12),
-                              Text(
-                                'Mengirim jawaban...',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  color: kTextPurple,
+                              Expanded(
+                                child: _RequestOverlayButton(
+                                  label: _secondaryLabel,
+                                  background: kLightPurple,
+                                  foreground: kDarkPurple,
+                                  onTap: onSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: _RequestOverlayButton(
+                                  label: _primaryLabel,
+                                  background: kPurple,
+                                  foreground: Colors.white,
+                                  onTap: onPrimary,
                                 ),
                               ),
                             ],
                           ),
-                        )
-                      else ...[
-                        _RequestOverlayButton(
-                          label: _primaryLabel,
-                          icon: Icons.check_rounded,
-                          background: kPurple,
-                          foreground: Colors.white,
-                          onTap: onPrimary,
-                        ),
-                        const SizedBox(height: 12),
-                        _RequestOverlayButton(
-                          label: _secondaryLabel,
-                          icon: Icons.close_rounded,
-                          background: kLightPurple,
-                          foreground: kDarkPurple,
-                          onTap: onSecondary,
-                        ),
+                          const SizedBox(height: 14),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                const WidgetSpan(
+                                  alignment: PlaceholderAlignment.middle,
+                                  child: Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Icon(
+                                      Icons.mic,
+                                      size: 14,
+                                      color: Color(0xFF8A8AA0),
+                                    ),
+                                  ),
+                                ),
+                                TextSpan(text: _hint),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: Color(0xFF6B6B7B),
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -2156,17 +2213,15 @@ if (_isSchedule) ...[
   }
 }
 
-/// Tombol besar pada overlay permintaan tautan.
+/// Tombol pada overlay permintaan tautan (dua tombol berdampingan).
 class _RequestOverlayButton extends StatelessWidget {
   final String label;
-  final IconData icon;
   final Color background;
   final Color foreground;
   final VoidCallback onTap;
 
   const _RequestOverlayButton({
     required this.label,
-    required this.icon,
     required this.background,
     required this.foreground,
     required this.onTap,
@@ -2182,27 +2237,24 @@ class _RequestOverlayButton extends StatelessWidget {
       onTap: onTap,
       child: Material(
         color: background,
-        borderRadius: BorderRadius.circular(16),
+        elevation: 2,
+        shadowColor: Colors.black26,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(10),
           onTap: onTap,
           child: SizedBox(
-            height: 58,
+            height: 48,
             width: double.infinity,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: foreground, size: 24),
-                const SizedBox(width: 10),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
+              ),
             ),
           ),
         ),

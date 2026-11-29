@@ -299,8 +299,9 @@ class _ErrorState extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Pop-up "Putuskan tautan"
-// Mengembalikan true kalau user menekan "Putuskan", false/null kalau "Batal".
+// Pop-up "Putuskan tautan" / "Batalkan pengajuan tautan"
+// Mengembalikan true kalau user menekan tombol aksi ("Putuskan" / "Ya"),
+// false/null kalau "Batal".
 // ---------------------------------------------------------------------------
 Future<bool?> showDisconnectDialog(
   BuildContext context, {
@@ -311,63 +312,77 @@ Future<bool?> showDisconnectDialog(
     context: context,
     barrierDismissible: true,
     builder: (ctx) => Dialog(
-      backgroundColor: const Color(0xFFFFFCFC),
+      backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                _kPutuskanImage,
-                width: 110,
-                height: 110,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Container(
-                  width: 96,
-                  height: 96,
+              if (isPending)
+                // Lingkaran ungu tua + ikon silang untuk "Batalkan pengajuan".
+                Container(
+                  width: 110,
+                  height: 110,
                   decoration: const BoxDecoration(
                     color: kTitleIndigo,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.link_off_rounded,
+                    Icons.close_rounded,
                     color: Colors.white,
-                    size: 48,
+                    size: 64,
+                  ),
+                )
+              else
+                Image.asset(
+                  _kPutuskanImage,
+                  width: 110,
+                  height: 110,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 110,
+                    height: 110,
+                    decoration: const BoxDecoration(
+                      color: kTitleIndigo,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.link_off_rounded,
+                      color: Colors.white,
+                      size: 56,
+                    ),
                   ),
                 ),
-              ),
               const SizedBox(height: 24),
               Text(
                 isPending
-                    ? 'Batalkan tautan\ndengan $name?'
+                    ? 'Batalkan pengajuan\ntautan?'
                     : 'Putuskan tautan\ndengan $name?',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
                   color: Colors.black,
                   height: 1.25,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Text(
                 isPending
-                    ? 'Anda yakin ingin membatalkan permintaan tautan dengan '
-                        '$name? Permintaan yang sudah dikirim akan dihapus '
-                        'dan $name tidak akan tertaut dengan Anda.'
-                    : 'Anda yakin ingin memutus tautan dengan $name? '
-                        'Setelah terputus, Anda tidak dapat lagi melihat & '
+                    ? 'Pengajuan ini akan dibatalkan dan Anda dapat mengajukan '
+                        'tautan kembali nanti.'
+                    : 'Setelah terputus, Anda tidak dapat lagi melihat & '
                         'mengelola lokasi dan jadwalnya.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  fontSize: 11.5,
-                  color: Color(0xFF555566),
-                  height: 1.4,
+                  fontSize: 14,
+                  color: Colors.black87,
+                  height: 1.3,
                 ),
               ),
               const SizedBox(height: 28),
@@ -375,16 +390,16 @@ Future<bool?> showDisconnectDialog(
                 children: [
                   Expanded(
                     child: _DialogButton(
-                      label: isPending ? 'Kembali' : 'Batal',
+                      label: 'Batal',
                       background: kBtnLight,
                       foreground: kTitleIndigo,
                       onTap: () => Navigator.pop(ctx, false),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: _DialogButton(
-                      label: isPending ? 'Batalkan' : 'Putuskan',
+                      label: isPending ? 'Ya' : 'Putuskan',
                       background: kPurple,
                       foreground: Colors.white,
                       onTap: () => Navigator.pop(ctx, true),
@@ -417,6 +432,8 @@ class _DialogButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: background,
+      elevation: 2,
+      shadowColor: Colors.black26,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onTap,
@@ -536,7 +553,7 @@ class ConnectionCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
-        color: kFieldBg,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: kLightPurple),
         boxShadow: [
@@ -627,7 +644,7 @@ class _Avatar extends StatelessWidget {
       ),
       child: ClipOval(
         child: Container(
-          color: const Color(0xFFE6E2FF),
+          color: Colors.white ,
           child: asset == null
               ? fallback
               : Image.asset(
@@ -685,4 +702,4 @@ class StatusBadge extends StatelessWidget {
       ),
     );
   }
-} 
+}

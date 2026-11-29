@@ -245,35 +245,68 @@ class _ProfilePageState extends State<ProfilePage> {
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                width: 120,
+                height: 120,
+                decoration: const BoxDecoration(
+                  color: kTitleIndigo,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.logout,
+                  color: Colors.white,
+                  size: 56,
+                ),
+              ),
+              const SizedBox(height: 20),
               const Text(
-                'Yakin ingin keluar?',
+                'Keluar?',
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 22,
+                  fontSize: 24,
                   fontWeight: FontWeight.w700,
-                  color: kDarkPurple,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Apakah Anda yakin ingin\nkeluar dari akun?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  height: 1.3,
+                  color: Colors.black87,
                 ),
               ),
               const SizedBox(height: 24),
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _button(
-                    'Batal',
-                    kLightPurple,
-                    kDarkPurple,
-                    () => Navigator.pop(ctx, false),
-                    width: 100,
+                  Expanded(
+                    child: _button(
+                      'Batal',
+                      kLightPurple,
+                      kDarkPurple,
+                      () => Navigator.pop(ctx, false),
+                      width: double.infinity,
+                    ),
                   ),
                   const SizedBox(width: 16),
-                  _button('Keluar', kPurple, Colors.white, () {
-                    Navigator.pop(ctx, true);
-                  }, width: 100),
+                  Expanded(
+                    child: _button(
+                      'Keluar',
+                      kPurple,
+                      Colors.white,
+                      () => Navigator.pop(ctx, true),
+                      width: double.infinity,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -414,7 +447,7 @@ class _ProfilePageState extends State<ProfilePage> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Material(
-          color: kFieldBg,
+          color: Colors.white,
           elevation: 2,
           shadowColor: Colors.black26,
           borderRadius: BorderRadius.circular(20),
