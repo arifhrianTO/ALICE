@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/colors.dart';
@@ -61,7 +60,7 @@ Future<void> showEditScheduleDialog(BuildContext context, Schedule s) async {
 Future<void> showDeleteScheduleDialog(BuildContext context, Schedule s) async {
   final ok = await _showAnimatedDialog<bool>(
     context,
-    const DeleteDialog(),
+    DeleteDialog(title: s.title),
   );
 
   if (ok != true || !context.mounted) return;
@@ -539,7 +538,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
 // =====================================================================
 
 class DeleteDialog extends StatelessWidget {
-  const DeleteDialog({super.key});
+  /// Nama jadwal yang akan dihapus, ditampilkan di teks konfirmasi.
+  final String title;
+
+  const DeleteDialog({super.key, required this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -547,36 +549,113 @@ class DeleteDialog extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'Yakin ingin menghapus jadwal?',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: kTextPurple,
-                height: 1.25,
-              ),
+          // Ikon tempat sampah dalam lingkaran
+          Container(
+            width: 120,
+            height: 120,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0xFF27007F),
+              shape: BoxShape.circle,
+            ),
+            child: Image.asset(
+              'assets/icons/delete.png',
+              width: 68,
+              height: 68,
+              fit: BoxFit.contain,
             ),
           ),
+
+          const SizedBox(height: 28),
+
+          const Text(
+            'Hapus jadwal?',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
+              color: Colors.black,
+              height: 1.2,
+            ),
+          ),
+
+          const SizedBox(height: 4),
+
+          Text(
+            'yakin ingin menghapus jadwal $title?',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              color: Color(0xFF444444),
+              height: 1.3,
+            ),
+          ),
+
           const SizedBox(height: 22),
+
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              DialogButton(
-                label: 'Batal',
-                onTap: () => Navigator.of(context).pop(false),
+              Expanded(
+                child: _DeleteActionButton(
+                  label: 'Batal',
+                  background: const Color(0xFFE0E0FF),
+                  foreground: const Color(0xFF27007F),
+                  onTap: () => Navigator.of(context).pop(false),
+                ),
               ),
               const SizedBox(width: 12),
-              DialogButton(
-                label: 'Hapus',
-                primary: true,
-                onTap: () => Navigator.of(context).pop(true),
+              Expanded(
+                child: _DeleteActionButton(
+                  label: 'Hapus',
+                  background: const Color(0xFFDD0000),
+                  foreground: Colors.white,
+                  onTap: () => Navigator.of(context).pop(true),
+                ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Tombol lebar penuh untuk pop up hapus (Batal / Hapus).
+class _DeleteActionButton extends StatelessWidget {
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onTap;
+
+  const _DeleteActionButton({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      elevation: 2,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          height: 54,
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: foreground,
+            ),
+          ),
+        ),
       ),
     );
   }

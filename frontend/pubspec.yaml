@@ -83,6 +83,7 @@ flutter:
     - assets/icons/onboarding_2.png
     - assets/icons/onboarding_3.png
     - assets/icons/logo+text.png
+    - assets/icons/delete.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
