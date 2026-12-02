@@ -20,6 +20,7 @@ type AskRequest struct {
 	LocationName          string   `json:"locationName"`
 	Timezone              string   `json:"timezone"`
 	TimezoneOffsetMinutes int      `json:"timezoneOffsetMinutes"`
+	BatteryLevel          *int     `json:"batteryLevel"`
 }
 
 type Answer struct {
@@ -77,17 +78,28 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 		if req.Latitude == nil || req.Longitude == nil || *req.Latitude < -90 || *req.Latitude > 90 || *req.Longitude < -180 || *req.Longitude > 180 {
 			return Answer{Answer: "Untuk mengecek cuaca, ALICE memerlukan izin lokasi perangkat Anda.", Intent: "weather"}, nil
 		}
-		answer, err := h.weather(ctx, *req.Latitude, *req.Longitude)
+		from, to := parseWeatherRange(question)
+		answer, err := h.weather(ctx, *req.Latitude, *req.Longitude, from, to, now)
 		return Answer{Answer: answer, Intent: "weather"}, err
 	case isLocationQuestion(question):
 		name := strings.TrimSpace(req.LocationName)
 		if name != "" {
-			return Answer{Answer: fmt.Sprintf("Anda sedang berada di sekitar %s.", name), Intent: "location"}, nil
+			return Answer{Answer: fmt.Sprintf("Anda berada di %s.", name), Intent: "location"}, nil
 		}
 		if req.Latitude != nil && req.Longitude != nil && *req.Latitude >= -90 && *req.Latitude <= 90 && *req.Longitude >= -180 && *req.Longitude <= 180 {
 			return Answer{Answer: fmt.Sprintf("Anda berada di sekitar koordinat %.4f, %.4f.", *req.Latitude, *req.Longitude), Intent: "location"}, nil
 		}
 		return Answer{Answer: "Untuk mengetahui lokasi Anda, ALICE memerlukan izin lokasi perangkat.", Intent: "location"}, nil
+	case hasAny(question, "baterai", "daya", "batre", "persen batrai", "persen baterai", "baterai habis", "baterai lemah"):
+		if req.BatteryLevel == nil {
+			return Answer{Answer: "Untuk mengetahui baterai, ALICE akan membaca perangkat Anda. Coba tanyakan lagi sebentar lagi.", Intent: "battery"}, nil
+		}
+		battery := *req.BatteryLevel
+		msg := fmt.Sprintf("Baterai Anda saat ini %d persen.", battery)
+		if battery < 20 {
+			msg += " Segera isi daya ya."
+		}
+		return Answer{Answer: msg, Intent: "battery"}, nil
 	case hasAny(question, "jam berapa", "pukul berapa", "waktu sekarang", "sekarang jam", "jam sekarang"):
 		return Answer{Answer: fmt.Sprintf("Sekarang pukul %s.", now.Format("15.04")), Intent: "time"}, nil
 	case hasAny(question, "tanggal berapa", "hari apa", "tanggal hari ini", "hari ini tanggal", "tanggal sekarang"):
@@ -101,9 +113,9 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 	case hasAny(question, "ulangi", "katakan lagi", "tidak dengar", "tidak terdengar"):
 		return Answer{Answer: "Tentu. Silakan tanyakan kembali hal yang ingin Anda ketahui.", Intent: "repeat"}, nil
 	case hasAny(question, "bantuan", "bisa apa", "bisa membantu", "cara menggunakan"):
-		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca, atau lokasi Anda saat ini.", Intent: "help"}, nil
+		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca (termasuk beberapa hari ke depan), lokasi Anda, atau kondisi baterai perangkat Anda.", Intent: "help"}, nil
 	default:
-		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Anda bisa bertanya tentang waktu, tanggal, cuaca, atau lokasi.", Intent: "fallback"}, nil
+		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, atau baterai perangkat Anda.", Intent: "fallback"}, nil
 	}
 }
 
@@ -213,12 +225,22 @@ func requestLocation(req AskRequest) *time.Location {
 	return time.Local
 }
 
-func (h *Handler) weather(ctx context.Context, latitude, longitude float64) (string, error) {
+// dailyForecast menampung prakiraan harian dari open-meteo. Setiap slice
+// diindeks dari hari ini: [0] = hari ini, [1] = besok, dst.
+type dailyForecast struct {
+	MaxTemp    []float64 `json:"temperature_2m_max"`
+	MinTemp    []float64 `json:"temperature_2m_min"`
+	RainChance []int     `json:"precipitation_probability_max"`
+	Code       []int     `json:"weather_code"`
+}
+
+func (h *Handler) weather(ctx context.Context, latitude, longitude float64, from, to int, now time.Time) (string, error) {
 	params := url.Values{}
 	params.Set("latitude", fmt.Sprintf("%.6f", latitude))
 	params.Set("longitude", fmt.Sprintf("%.6f", longitude))
 	params.Set("current", "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code")
-	params.Set("daily", "precipitation_probability_max,temperature_2m_max,temperature_2m_min")
+	params.Set("daily", "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code")
+	params.Set("forecast_days", "7")
 	params.Set("timezone", "auto")
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.open-meteo.com/v1/forecast?"+params.Encode(), nil)
 	if err != nil {
@@ -239,19 +261,109 @@ func (h *Handler) weather(ctx context.Context, latitude, longitude float64) (str
 			Humidity    int     `json:"relative_humidity_2m"`
 			Code        int     `json:"weather_code"`
 		} `json:"current"`
-		Daily struct {
-			RainChance []int `json:"precipitation_probability_max"`
-		} `json:"daily"`
+		Daily dailyForecast `json:"daily"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&data); err != nil {
 		return "", fmt.Errorf("gagal membaca prakiraan cuaca: %w", err)
 	}
-	condition := weatherDescription(data.Current.Code)
-	answer := fmt.Sprintf("Cuaca saat ini %s dengan suhu %.0f derajat Celsius. Terasa seperti %.0f derajat, kelembapan %d persen.", condition, data.Current.Temperature, data.Current.FeelsLike, data.Current.Humidity)
-	if len(data.Daily.RainChance) > 0 {
-		answer += fmt.Sprintf(" Peluang hujan hari ini hingga %d persen.", data.Daily.RainChance[0])
+
+	// Hanya hari ini: jawaban ringkas dengan kondisi terkini.
+	if from == 0 && to == 0 {
+		condition := weatherDescription(data.Current.Code)
+		answer := fmt.Sprintf("Cuaca saat ini %s dengan suhu %.0f derajat Celsius. Terasa seperti %.0f derajat, kelembapan %d persen.", condition, data.Current.Temperature, data.Current.FeelsLike, data.Current.Humidity)
+		if len(data.Daily.RainChance) > 0 {
+			answer += fmt.Sprintf(" Peluang hujan hari ini hingga %d persen.", data.Daily.RainChance[0])
+		}
+		return answer, nil
 	}
-	return answer, nil
+	return formatForecast(data.Daily, from, to, now), nil
+}
+
+// reDaysAhead menangkap "N hari ke depan", "N hari kedepan", "N hari lagi",
+// atau "N hari kemudian".
+var daysAheadPattern = regexp.MustCompile(`(?i)` + numberPattern + `\s+hari\s+(ke\s+depan|kedepan|lagi|kemudian)`)
+
+// parseWeatherRange menentukan rentang hari yang diminta dalam pertanyaan
+// cuaca. Nilai balik (from, to) adalah indeks harian: 0 = hari ini,
+// 1 = besok, 2 = lusa. Tanpa kata "hari", hanya hari ini (0,0).
+func parseWeatherRange(question string) (from, to int) {
+	if strings.Contains(question, "besok lusa") {
+		return 2, 2
+	}
+	if strings.Contains(question, "lusa") {
+		return 2, 2
+	}
+	if strings.Contains(question, "besok") || strings.Contains(question, "esok") {
+		return 1, 1
+	}
+	if hasAny(question, "hari ini", "sekarang") {
+		return 0, 0
+	}
+	if m := daysAheadPattern.FindStringSubmatch(question); m != nil {
+		if n, ok := parseNumberWord(m[1]); ok && n > 0 {
+			return 0, clampForecastDays(n)
+		}
+	}
+	if hasAny(question, "berapa hari", "beberapa hari") {
+		return 0, 3
+	}
+	return 0, 0
+}
+
+func clampForecastDays(n int) int {
+	if n < 1 {
+		return 1
+	}
+	if n > 6 {
+		return 6
+	}
+	return n
+}
+
+func dayLabel(days int) string {
+	switch days {
+	case 0:
+		return "Hari ini"
+	case 1:
+		return "Besok"
+	case 2:
+		return "Lusa"
+	default:
+		return fmt.Sprintf("%d hari lagi", days)
+	}
+}
+
+// formatForecast merangkai ringkasan cuaca untuk hari dari..sampai (indeks
+// harian dari [f], dihitung dari sekarang [now]). Indeks di luar data yang
+// tersedia dilewati dengan aman.
+func formatForecast(f dailyForecast, from, to int, now time.Time) string {
+	if to < from {
+		to = from
+	}
+	if to > 6 {
+		to = 6
+	}
+	var b strings.Builder
+	for i := from; i <= to; i++ {
+		date := now.AddDate(0, 0, i)
+		if i > from {
+			b.WriteString(" ")
+		}
+		b.WriteString(fmt.Sprintf("%s (hari %s, %d %s): ", dayLabel(i), dayNames[date.Weekday()], date.Day(), monthNames[date.Month()-1]))
+		if i < len(f.MinTemp) && i < len(f.MaxTemp) {
+			b.WriteString(fmt.Sprintf("suhu %.0f sampai %.0f derajat", f.MinTemp[i], f.MaxTemp[i]))
+		} else {
+			b.WriteString("suhu belum diketahui")
+		}
+		if i < len(f.Code) {
+			b.WriteString(", " + weatherDescription(f.Code[i]))
+		}
+		if i < len(f.RainChance) && f.RainChance[i] > 0 {
+			b.WriteString(fmt.Sprintf(", peluang hujan %d persen", f.RainChance[i]))
+		}
+		b.WriteString(".")
+	}
+	return b.String()
 }
 
 func weatherDescription(code int) string {

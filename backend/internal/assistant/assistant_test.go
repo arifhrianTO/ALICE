@@ -136,3 +136,98 @@ func TestAskLocationUseCases(t *testing.T) {
 		t.Fatalf("unexpected missing location answer: %+v", missing)
 	}
 }
+
+func TestAskLocationUsesFullNameWithoutSekitar(t *testing.T) {
+	answer, err := NewHandler().Ask(context.Background(), AskRequest{
+		Question:     "saya sedang di mana",
+		LocationName: "Jl. Ahmad Yani No. 12, Batu Selicin, Batam, Lubuk Baja, Kepulauan Riau",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer.Intent != "location" {
+		t.Fatalf("unexpected intent: %+v", answer)
+	}
+	if !strings.Contains(answer.Answer, "Anda berada di Jl. Ahmad Yani No. 12") {
+		t.Fatalf("full address not in answer: %+v", answer.Answer)
+	}
+	if strings.Contains(answer.Answer, "sekitar") {
+		t.Fatalf("answer should not contain 'sekitar': %q", answer.Answer)
+	}
+}
+
+func TestAskBatteryUseCases(t *testing.T) {
+	handler := NewHandler()
+
+	noData, err := handler.Ask(context.Background(), AskRequest{Question: "berapa baterai saya"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noData.Intent != "battery" || noData.Answer == "" {
+		t.Fatalf("unexpected no-data battery answer: %+v", noData)
+	}
+
+	level := 65
+	healthy, err := handler.Ask(context.Background(), AskRequest{Question: "berapa dayanya", BatteryLevel: &level})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if healthy.Intent != "battery" || !strings.Contains(healthy.Answer, "65 persen") {
+		t.Fatalf("unexpected healthy battery answer: %+v", healthy)
+	}
+	if strings.Contains(healthy.Answer, "isi daya") {
+		t.Fatalf("healthy battery should not suggest charging: %q", healthy.Answer)
+	}
+
+	low := 8
+	weak, err := handler.Ask(context.Background(), AskRequest{Question: "baterai lemah?", BatteryLevel: &low})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if weak.Intent != "battery" || !strings.Contains(weak.Answer, "8 persen") || !strings.Contains(weak.Answer, "isi daya") {
+		t.Fatalf("unexpected low battery answer: %+v", weak)
+	}
+}
+
+func TestParseWeatherRange(t *testing.T) {
+	tests := []struct {
+		question string
+		wantFrom int
+		wantTo   int
+	}{
+		{"cuaca hari ini", 0, 0},
+		{"cuaca besok gimana", 1, 1},
+		{"cuaca lusa", 2, 2},
+		{"cuaca 3 hari ke depan", 0, 3},
+		{"cuaca lima hari kedepan", 0, 5},
+		{"berapa hari ke depan", 0, 3},
+		{"cuaca sekarang", 0, 0},
+		{"cuaca hari ini saja", 0, 0},
+	}
+	for _, test := range tests {
+		t.Run(test.question, func(t *testing.T) {
+			from, to := parseWeatherRange(normalize(test.question))
+			if from != test.wantFrom || to != test.wantTo {
+				t.Fatalf("parseWeatherRange(%q) = (%d, %d); want (%d, %d)", test.question, from, to, test.wantFrom, test.wantTo)
+			}
+		})
+	}
+}
+
+func TestFormatForecast(t *testing.T) {
+	now := time.Date(2026, 11, 20, 10, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	f := dailyForecast{
+		MaxTemp:    []float64{31, 30},
+		MinTemp:    []float64{25, 26},
+		RainChance: []int{40, 60},
+		Code:       []int{1, 3},
+	}
+	got := formatForecast(f, 0, 1, now)
+	if !strings.Contains(got, "Hari ini") || !strings.Contains(got, "Besok") {
+		t.Fatalf("missing day labels: %q", got)
+	}
+	want := "Hari ini (hari Jumat, 20 November): suhu 25 sampai 31 derajat, cerah berawan, peluang hujan 40 persen. Besok (hari Sabtu, 21 November): suhu 26 sampai 30 derajat, berawan, peluang hujan 60 persen."
+	if got != want {
+		t.Fatalf("formatForecast() = %q; want %q", got, want)
+	}
+}
