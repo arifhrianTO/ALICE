@@ -35,6 +35,12 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
 
   bool listening = false;
   bool processing = false;
+
+  /// True kalau jawaban terakhir tidak dikenali: dari server (intent
+  /// fallback) maupun karena suara tidak terdengar. Dipakai oleh label
+  /// "Perilaku Alice" di halaman utama.
+  bool _lastResponseUnrecognized = false;
+
   bool _speechAvailable = false;
   bool _greeted = false;
   bool _disposed = false;
@@ -715,6 +721,7 @@ Future<void> _repeatActivePopup() async {
       await _repeatUnclearAnswer();
       return;
     }
+    if (mounted) setState(() => _lastResponseUnrecognized = true);
     if (_noMatchRetries < _maxNoMatchRetries) {
       _noMatchRetries++;
       HapticFeedback.heavyImpact();
@@ -986,13 +993,16 @@ Future<void> _repeatActivePopup() async {
     setState(() {
       listening = false;
       processing = true;
+      _lastResponseUnrecognized = false;
       _conversations.insert(0, _Conversation(question: text));
     });
 
     String answer;
+    var unrecognized = false;
     try {
       final reply = await AssistantService.ask(text);
       answer = reply.answer;
+      unrecognized = reply.intent == 'fallback' || reply.intent == 'unknown';
     } catch (error) {
       answer = _friendlyError(error);
     }
@@ -1001,6 +1011,7 @@ Future<void> _repeatActivePopup() async {
       setState(() {
         _conversations[0] = _conversations.first.copyWith(answer: answer);
         processing = false;
+        _lastResponseUnrecognized = unrecognized;
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
@@ -1752,6 +1763,22 @@ await _speak(message, then: _resumeWake);
     }
   }
 
+  /// Teks indikator "Perilaku Alice" sesuai kondisi saat ini.
+  ///
+  /// Dipetakan ke empat perilaku:
+  ///   - mikrofon aktif          -> "Sedang mendengarkan"
+  ///   - sistem menyiapkan jawaban -> "Alice merespon"
+  ///   - jawaban tidak dikenali  -> "Pertanyaan tidak dikenali"
+  ///   - sudah dijawab & dikenali -> "Alice merespon"
+  ///   - belum bertanya          -> "Silakan bertanya"
+  String get _aliceBehavior {
+    if (listening) return 'Sedang mendengarkan';
+    if (processing) return 'Alice merespon';
+    if (_lastResponseUnrecognized) return 'Pertanyaan tidak dikenali';
+    if (_conversations.isNotEmpty) return 'Alice merespon';
+    return 'Silakan bertanya';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -1794,6 +1821,23 @@ await _speak(message, then: _resumeWake);
                     ),
                   ),
                   const SizedBox(height: 18),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      label: 'Perilaku Alice: $_aliceBehavior',
+                      excludeSemantics: true,
+                      child: Text(
+                        _aliceBehavior,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
                   Expanded(
                     child: ListView.builder(
                       controller: _scrollController,
