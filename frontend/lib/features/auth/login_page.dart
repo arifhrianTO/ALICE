@@ -268,7 +268,7 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const footerStyle = TextStyle(
-      color: Colors.white70,
+       color: Colors.white70,
       fontSize: 12,
       height: 1.4,
     );
