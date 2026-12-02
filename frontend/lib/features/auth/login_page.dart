@@ -268,9 +268,9 @@ class LoginPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const footerStyle = TextStyle(
-      color: Colors.white,
-      fontSize: 16,
-      height: 1.45,
+      color: Colors.white70,
+      fontSize: 12,
+      height: 1.4,
     );
     final linkStyle = footerStyle.copyWith(
       color: _link,
@@ -312,12 +312,20 @@ class LoginPage extends StatelessWidget {
               const SizedBox(height: 10),
 
               const Text(
-                'Masuk untuk memulai\nperjalanan bersama ALICE!',
-                textAlign: TextAlign.center,
+                'Masuk',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Masuk untuk memulai perjalanan bersama ALICE!',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 15,
                   height: 1.35,
                 ),
               ),
@@ -482,7 +490,7 @@ class _LoginButton extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: LoginPage._ink,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
