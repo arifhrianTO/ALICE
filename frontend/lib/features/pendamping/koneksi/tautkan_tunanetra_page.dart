@@ -294,8 +294,8 @@ class _SearchBar extends StatelessWidget {
                 decoration: const InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
-                  hintText: 'Cari Tunanetra',
-                  hintStyle: TextStyle(fontSize: 14, color: kTextPurple),
+                  hintText: 'Cari Nama atau Email',
+                  hintStyle: TextStyle(fontSize: 14, color: Colors.grey),
                 ),
               ),
             ),
@@ -349,9 +349,9 @@ class _TunanetraCard extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: kPurple, width: 1),
             ),
-            child: const _Avatar(radius: 30),
+            child: const _Avatar(radius: 28),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 5),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,11 +363,11 @@ class _TunanetraCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 16,
+                    fontSize: 14,
                     color: Colors.black,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 0),
                 Text(
                   person.email,
                   maxLines: 1,
@@ -398,12 +398,12 @@ class _LinkButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: kTitleIndigo,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          padding: EdgeInsets.symmetric(horizontal: 9, vertical: 5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

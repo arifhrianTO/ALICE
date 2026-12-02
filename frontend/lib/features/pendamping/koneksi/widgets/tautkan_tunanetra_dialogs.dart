@@ -98,10 +98,10 @@ class _TautkanDialog extends StatelessWidget {
 
                   // ---- Teks konfirmasi ----
                   const Text(
-                    'Apakah Anda ingin bertaut dengan',
+                    'Apakah Anda ingin mengirim permintaan penaurtan kepada ',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 14,
                       fontWeight: FontWeight.w400,
                       color: Colors.black87,
                     ),
@@ -111,7 +111,7 @@ class _TautkanDialog extends StatelessWidget {
                     '${person.name}?',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.w600,
                       color: Colors.black,
                     ),
