@@ -344,7 +344,7 @@ class LoginPage extends StatelessWidget {
                 onTap: () => _googleLogin(context),
               ),
 
-              if (role != 'tunanetra') ...[
+
                 const SizedBox(height: 22),
                 _LoginButton(
                   text: 'Masuk dengan Email',
@@ -361,7 +361,7 @@ class LoginPage extends StatelessWidget {
                     ),
                   ),
                 ),
-              ],
+              
 
               const SizedBox(height: 22),
               _LoginButton(

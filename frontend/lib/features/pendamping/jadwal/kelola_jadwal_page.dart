@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/colors.dart';
@@ -276,24 +277,10 @@ class ManageCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Baris label pembuat dan status
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      schedule.title,
-                      softWrap: true,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
                 OutlineBadge(
                   text: 'Dibuat oleh ${schedule.createdBy}',
                 ),
@@ -301,11 +288,26 @@ class ManageCard extends StatelessWidget {
                 StatusBadge(status: schedule.status),
               ],
             ),
+
+            const SizedBox(height: 0),
+
+            // Judul jadwal berada di bawah label
+            Text(
+              schedule.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: Colors.black,
+              ),
+            ),
+
             Row(
               children: [
                 const Icon(
                   Icons.access_time_rounded,
-                  size: 24,
+                  size: 26,
                   color: kTextPurple,
                 ),
                 const SizedBox(width: 6),
@@ -319,7 +321,9 @@ class ManageCard extends StatelessWidget {
                 ),
               ],
             ),
+
             const SizedBox(height: 4),
+
             Row(
               children: [
                 RepeatChip(schedule: schedule),
@@ -335,14 +339,16 @@ class ManageCard extends StatelessWidget {
                     icon: Icons.edit_rounded,
                     color: kPurple,
                     background: const Color(0xFFEDE9FF),
-                    onTap: () => showEditScheduleDialog(context, schedule),
+                    onTap: () =>
+                        showEditScheduleDialog(context, schedule),
                   ),
                   const SizedBox(width: 6),
                   _SmallIconButton(
                     icon: Icons.delete_outline_rounded,
                     color: const Color(0xFFC62828),
                     background: const Color(0xFFFFE9E9),
-                    onTap: () => showDeleteScheduleDialog(context, schedule),
+                    onTap: () =>
+                        showDeleteScheduleDialog(context, schedule),
                   ),
                 ],
               ],
@@ -381,7 +387,7 @@ class _SmallIconButton extends StatelessWidget {
         child: SizedBox(
           width: 30,
           height: 30,
-          child: Icon(icon, size: 19, color: color),
+          child: Icon(icon, size: 22, color: color),
         ),
       ),
     );

@@ -300,37 +300,27 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _isEdit ? 'Ubah Jadwal' : 'Tambahkan Jadwal',
+            _isEdit ? 'Ubah Jadwal' : 'Tambah Jadwal',
             style: const TextStyle(
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: kTitleIndigo,
             ),
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 12),
 
-          // Baris 1: tanggal + jam
-          Row(
-            children: [
-              Expanded(
-                child: _buildDateField(),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildTimeField(),
-              ),
-            ],
-          ),
+          // Tanggal
+          _buildDateField(),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Baris 2: pengulangan
-          _buildRepeatDropdown(),
+          // Waktu
+          _buildTimeField(),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Baris 3: nama jadwal
+          // Nama jadwal
           TextField(
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
@@ -351,10 +341,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
               ),
               errorText: _error ? 'Nama jadwal wajib diisi' : null,
               filled: true,
-              fillColor: kFieldBg,
+              fillColor: Colors.white,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
+                horizontal: 18,
                 vertical: 16,
               ),
               border: _outline(const Color(0xFFE8E2EA)),
@@ -368,6 +358,11 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             ),
           ),
 
+          const SizedBox(height: 14),
+
+          // Frekuensi pengulangan
+          _buildRepeatDropdown(),
+
           const SizedBox(height: 26),
 
           // Tombol
@@ -378,7 +373,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
                 label: 'Batal',
                 onTap: () => Navigator.of(context).pop(),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               DialogButton(
                 label: _isEdit ? 'Ubah' : 'Tambah',
                 primary: true,
@@ -413,16 +408,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
       onTap: _pickDate,
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: fieldDecoration(),
         child: Row(
           children: [
-            const Icon(
-              Icons.calendar_month_rounded,
-              size: 22,
-              color: kTextPurple,
-            ),
-            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _formattedDate,
@@ -436,7 +425,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             const Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 22,
-              color: Colors.black87,
+              color: kTextPurple,
             ),
           ],
         ),
@@ -507,7 +496,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
       onTap: _pickTime,
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: fieldDecoration(),
         child: Row(
           children: [
@@ -515,7 +504,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
               child: Text(
                 formatTime(_time),
                 style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: Colors.black,
                 ),
@@ -524,7 +513,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             const Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 22,
-              color: Colors.black87,
+              color: kTextPurple,
             ),
           ],
         ),

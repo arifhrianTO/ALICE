@@ -26,10 +26,31 @@ Route<T> slideRoute<T>(Widget page) {
 }
 
 /// Chip pengulangan: "Sekali Saja" / "Tiap Senin" / "Tiap Hari" / "Tiap Minggu"
+
 class RepeatChip extends StatelessWidget {
   final Schedule schedule;
   final bool onDark;
-  const RepeatChip({super.key, required this.schedule, this.onDark = false});
+
+  const RepeatChip({
+    super.key,
+    required this.schedule,
+    this.onDark = false,
+  });
+
+  IconData get repeatIcon {
+    switch (schedule.repeatLabel) {
+      case 'Sekali Saja':
+        return Icons.event_available_rounded;
+      case 'Tiap Hari':
+        return Icons.today_rounded;
+      case 'Tiap Minggu':
+        return Icons.date_range_rounded;
+      case 'Tiap Senin':
+        return Icons.calendar_month_rounded;
+      default:
+        return Icons.repeat_rounded;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,15 +63,17 @@ class RepeatChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (schedule.repeat.isRepeating) ...[
-            const Icon(Icons.repeat_rounded, size: 15, color: kTitleIndigo),
-            const SizedBox(width: 6),
-          ],
+          Icon(
+            repeatIcon,
+            size: 15,
+            color: kTitleIndigo,
+          ),
+          const SizedBox(width: 6),
           Text(
             schedule.repeatLabel,
             style: const TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               color: kTitleIndigo,
             ),
           ),
@@ -60,7 +83,8 @@ class RepeatChip extends StatelessWidget {
   }
 }
 
-/// Lonceng + "10 mnt"
+
+/// Lonceng + "10 menit"
 class ReminderInline extends StatelessWidget {
   final int minutes;
   const ReminderInline({super.key, required this.minutes});
@@ -71,12 +95,12 @@ class ReminderInline extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(Icons.notifications, size: 14, color: kDarkPurple),
-        const SizedBox(width: 3),
+        const SizedBox(width: 1),
         Text(
-          '$minutes mnt',
+          '$minutes menit',
           style: const TextStyle(
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             color: kTextPurple,
           ),
         ),

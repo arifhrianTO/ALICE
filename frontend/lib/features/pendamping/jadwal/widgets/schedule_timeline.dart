@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/colors.dart';
@@ -189,7 +190,7 @@ class UpcomingScheduleCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
-                          fontSize: 14,
+                          fontSize: 18,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -216,12 +217,12 @@ class UpcomingScheduleCard extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(Icons.notifications,
-                          size: 11, color: Color(0xFF8A2A3C)),
+                          size: 14, color: Color(0xFF8A2A3C)),
                       const SizedBox(width: 4),
                       Text(
                         'Ingatkan di ${schedule.reminderTime}',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF8A2A3C),
                         ),
@@ -230,12 +231,15 @@ class UpcomingScheduleCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  formatTime(schedule.time),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
+                Transform.translate(
+                  offset: const Offset(0, 15),
+                  child: Text(
+                    formatTime(schedule.time),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
