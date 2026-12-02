@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 
@@ -58,6 +59,7 @@ class AliceApp extends StatelessWidget {
         colorSchemeSeed: kPurple,
         useMaterial3: true,
         scaffoldBackgroundColor: kBg,
+        fontFamily: GoogleFonts.inter().fontFamily,
       ),
       home: const SplashPage(),
     );

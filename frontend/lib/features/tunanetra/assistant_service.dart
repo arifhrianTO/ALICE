@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:battery_plus/battery_plus.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/address_formatter.dart';
 import '../../core/api_config.dart';
 
 class AssistantReply {
@@ -37,6 +39,15 @@ class AssistantService {
       }
     }
 
+    int? batteryLevel;
+    if (_isBatteryQuestion(question)) {
+      try {
+        batteryLevel = await Battery().batteryLevel;
+      } catch (_) {
+        // Backend explains when battery data is unavailable.
+      }
+    }
+
     final now = DateTime.now();
     final response = await http
         .post(
@@ -48,6 +59,7 @@ class AssistantService {
             'longitude': ?longitude,
             'locationName': ?locationName,
             'timezoneOffsetMinutes': now.timeZoneOffset.inMinutes,
+            'batteryLevel': ?batteryLevel,
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -90,6 +102,17 @@ class AssistantService {
     ].any(normalized.contains);
   }
 
+  static bool _isBatteryQuestion(String question) {
+    final normalized = question.toLowerCase();
+    return [
+      'baterai',
+      'batre',
+      'daya',
+      'baterai habis',
+      'baterai lemah',
+    ].any(normalized.contains);
+  }
+
   static Future<({Position position, String? name})> _resolveLocation() async {
     final now = DateTime.now();
     if (_cachedPosition != null &&
@@ -105,7 +128,7 @@ class AssistantService {
         position.latitude,
         position.longitude,
       );
-      if (placemarks.isNotEmpty) name = _formatPlacemark(placemarks.first);
+      if (placemarks.isNotEmpty) name = formatAddress(placemarks);
     } catch (_) {
       // Nama tempat hanya pelengkap; koordinat tetap dikirim ke backend.
     }
@@ -114,21 +137,6 @@ class AssistantService {
     _cachedLocationName = name;
     _cachedAt = DateTime.now();
     return (position: position, name: name);
-  }
-
-  static String? _formatPlacemark(geo.Placemark placemark) {
-    final parts = <String>[];
-    void add(String? value) {
-      final text = value?.trim() ?? '';
-      if (text.isNotEmpty && !parts.contains(text)) parts.add(text);
-    }
-
-    add(placemark.thoroughfare ?? placemark.street);
-    add(placemark.subLocality);
-    add(placemark.locality);
-    if (parts.isEmpty) add(placemark.subAdministrativeArea);
-    if (parts.isEmpty) add(placemark.administrativeArea);
-    return parts.isEmpty ? null : parts.take(3).join(', ');
   }
 
   static Future<Position> _getPosition() async {
