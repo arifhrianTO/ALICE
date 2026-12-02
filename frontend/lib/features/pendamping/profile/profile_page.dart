@@ -301,7 +301,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   Expanded(
                     child: _button(
                       'Keluar',
-                      kPurple,
+                      const Color(0xFFDD0000),
                       Colors.white,
                       () => Navigator.pop(ctx, true),
                       width: double.infinity,

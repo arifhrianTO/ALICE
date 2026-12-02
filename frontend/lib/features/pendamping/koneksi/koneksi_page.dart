@@ -400,7 +400,7 @@ Future<bool?> showDisconnectDialog(
                   Expanded(
                     child: _DialogButton(
                       label: isPending ? 'Ya' : 'Putuskan',
-                      background: kPurple,
+                      background: const Color(0xFFDD0000) ,
                       foreground: Colors.white,
                       onTap: () => Navigator.pop(ctx, true),
                     ),
