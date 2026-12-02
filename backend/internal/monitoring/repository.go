@@ -39,7 +39,7 @@ func (r *postgresRepository) GetStatus(ctx context.Context, userID, tunanetraID 
 	// Izin baca dicek di query yang sama: pemilik sendiri, atau pendamping
 	// yang berstatus Terhubung di tabel request.
 	const query = `
-		SELECT v.user_id::text, v.latitude, v.longitude, v.address,
+		SELECT v.user_id::text, v.latitude, v.longitude, v.location_address,
 		       v.battery_level::int, v.temperature_c::float8,
 		       to_char(v.last_seen_at, 'YYYY-MM-DD"T"HH24:MI:SS')
 		FROM public.visually_impaired v
@@ -75,7 +75,7 @@ func (r *postgresRepository) UpdateMyStatus(ctx context.Context, userID string, 
 		UPDATE public.visually_impaired
 		SET latitude      = COALESCE($2::float8, latitude),
 		    longitude     = COALESCE($3::float8, longitude),
-		    address       = CASE WHEN $2::float8 IS NOT NULL THEN $4::text ELSE address END,
+		    location_address = CASE WHEN $2::float8 IS NOT NULL THEN $4::text ELSE location_address END,
 		    battery_level = COALESCE($5::smallint, battery_level),
 		    temperature_c = COALESCE($6::numeric, temperature_c),
 		    last_seen_at  = now()

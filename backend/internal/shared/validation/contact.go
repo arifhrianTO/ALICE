@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-// AddressMaxLength sama dengan panjang kolom public.companion.address
+// AddressMaxLength sama dengan panjang kolom public.companion.contact_address
 // (varchar(255)). Memeriksanya di sini membuat pesan errornya ramah,
 // bukan error database yang membingungkan.
 const AddressMaxLength = 255

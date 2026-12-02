@@ -103,7 +103,7 @@ func (r *postgresRepository) FindByEmail(ctx context.Context, email string) (*Us
 	// query yang tadinya sehat bisa tiba-tiba gagal.
 	const query = `
 		SELECT u.user_id, u.role, u.email, u.password, u.auth_provider, u.name, u.provider_id,
-		       c.phone_number, c.address
+		       c.phone_number, c.contact_address
 		FROM "user" u
 		LEFT JOIN public.companion c ON u.user_id = c.user_id
 		WHERE u.email = $1`
@@ -256,7 +256,7 @@ func (r *postgresRepository) Create(ctx context.Context, in CreateInput) error {
 func profileInsertQuery(role string) (string, error) {
 	switch role {
 	case RolePendamping:
-		return `INSERT INTO public.companion (user_id, phone_number, address) VALUES ($1, $2, $3)`, nil
+		return `INSERT INTO public.companion (user_id, phone_number, contact_address) VALUES ($1, $2, $3)`, nil
 	case RoleTunanetra:
 		return `INSERT INTO public.visually_impaired (user_id) VALUES ($1)`, nil
 	default:
@@ -271,7 +271,7 @@ func profileInsertQuery(role string) (string, error) {
 // ditemukan, hanya kolom telepon & alamatnya bernilai NULL.
 func (r *postgresRepository) FindProfile(ctx context.Context, userID string) (*Profile, error) {
 	const query = `
-		SELECT u.user_id, u.name, u.email, u.role, c.phone_number, c.address
+		SELECT u.user_id, u.name, u.email, u.role, c.phone_number, c.contact_address
 		FROM "user" u
 		LEFT JOIN public.companion c ON c.user_id = u.user_id
 		WHERE u.user_id = $1`
@@ -337,7 +337,7 @@ func (r *postgresRepository) UpdateProfile(ctx context.Context, userID, name str
 
 		const updateCompanion = `
 			UPDATE public.companion c
-			SET phone_number = $2, address = $3
+			SET phone_number = $2, contact_address = $3
 			FROM "user" u
 			WHERE c.user_id = u.user_id
 			  AND u.user_id = $1
