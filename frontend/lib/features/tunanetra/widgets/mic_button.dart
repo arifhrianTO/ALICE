@@ -43,7 +43,7 @@ class MicButton extends StatelessWidget {
               _circle(diameter * 0.696, Colors.white),
               Icon(
                 speaking ? Icons.stop_rounded : Icons.mic,
-                size: diameter * 0.17,
+                size: diameter * 0.30,
                 color: active ? Colors.red : const Color(0xFF46467A),
               ),
             ],

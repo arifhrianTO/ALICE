@@ -1946,6 +1946,10 @@ class _RequestOverlay extends StatelessWidget {
     required this.onSecondary,
   });
 
+  /// Warna tombol Setuju / Terima (hijau) dan Tolak (merah).
+  static const Color _approveColor = Color(0xFF16A34A);
+  static const Color _rejectColor = Color(0xFFDD0000);
+
   bool get _isSchedule => scheduleSummary != null;
 
   /// Jenis jadwal untuk permintaan jadwal, mis. "permintaan penghapusan jadwal".
@@ -2008,17 +2012,32 @@ class _RequestOverlay extends StatelessWidget {
     return 'Anda bisa menjawab dengan suara: “Ya” atau “tidak”';
   }
 
-  IconData get _icon {
-    if (!confirmation) return Icons.link_rounded;
+    IconData get _icon {
+    if (!confirmation) {
+      return _isSchedule
+          ? Icons.calendar_month_rounded
+          : Icons.link_rounded;
+    }
     return accepting ? Icons.check_rounded : Icons.close_rounded;
   }
-
   String get _primaryLabel {
     if (!confirmation) return 'Setuju';
     return accepting ? 'Ya, terima' : 'Ya, tolak';
   }
 
   String get _secondaryLabel => confirmation ? 'Batal' : 'Tolak';
+
+  /// Tombol utama: "Setuju" selalu hijau. Pada konfirmasi, mengikuti pilihan
+  /// ("Ya, terima" hijau, "Ya, tolak" merah).
+  Color get _primaryBackground {
+    if (!confirmation) return _approveColor;
+    return accepting ? _approveColor : _rejectColor;
+  }
+
+  /// Tombol kedua: "Tolak" merah. Pada konfirmasi ("Batal") tetap ungu muda.
+  Color get _secondaryBackground => confirmation ? kLightPurple : _rejectColor;
+
+  Color get _secondaryForeground => confirmation ? kDarkPurple : Colors.white;
 
   @override
   Widget build(BuildContext context) {
@@ -2202,8 +2221,8 @@ class _RequestOverlay extends StatelessWidget {
                               Expanded(
                                 child: _RequestOverlayButton(
                                   label: _secondaryLabel,
-                                  background: kLightPurple,
-                                  foreground: kDarkPurple,
+                                  background: _secondaryBackground,
+                                  foreground: _secondaryForeground,
                                   onTap: onSecondary,
                                 ),
                               ),
@@ -2211,7 +2230,7 @@ class _RequestOverlay extends StatelessWidget {
                               Expanded(
                                 child: _RequestOverlayButton(
                                   label: _primaryLabel,
-                                  background: kPurple,
+                                  background: _primaryBackground,
                                   foreground: Colors.white,
                                   onTap: onPrimary,
                                 ),
