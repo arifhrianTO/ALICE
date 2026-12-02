@@ -114,6 +114,21 @@ func (h *Handler) UpdateMyStatus(c *gin.Context) {
 	case err == nil:
 		c.JSON(http.StatusOK, response.OK("data pantauan tersimpan", nil))
 	case errors.Is(err, ErrNotFound):
+		// Pemanggil bukan tunanetra: catat sebagai unauthorized action.
+		userID := c.GetString("user_id")
+		if logErr := h.repo.LogDenied(c.Request.Context(), DeniedEvent{
+			ActorID:     userID,
+			Action:      "UNAUTHORIZED_ACTION",
+			ObjectTable: "visually_impaired",
+			ObjectID:    userID,
+			Route:       c.FullPath(),
+			Method:      c.Request.Method,
+			StatusCode:  http.StatusForbidden,
+			IP:          c.ClientIP(),
+			Reason:      "akun bukan tunanetra",
+		}); logErr != nil {
+			log.Printf("monitoring audit denied: %v", logErr)
+		}
 		c.JSON(http.StatusForbidden, response.Fail("hanya akun tunanetra yang dapat mengirim data ini"))
 	default:
 		log.Printf("monitoring update: %v", err)

@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -25,6 +26,26 @@ type Repository interface {
 	// UpdateMyStatus: aplikasi tunanetra mengirim lokasi, baterai, dan suhu
 	// miliknya sendiri. last_seen_at diisi otomatis.
 	UpdateMyStatus(ctx context.Context, userID string, in UpdateInput) error
+
+	// LogDenied: mencatat percobaan akses yang ditolak (unauthorized action)
+	// ke audit_logs dengan result 'DENIED'. Trigger fn_audit_trail hanya
+	// menangkap perubahan data, sedangkan request yang ditolak tidak
+	// mengubah apa pun, jadi harus dicatat dari aplikasi.
+	LogDenied(ctx context.Context, ev DeniedEvent) error
+}
+
+// DeniedEvent: satu percobaan akses yang ditolak. Sengaja tidak memuat
+// token maupun isi request.
+type DeniedEvent struct {
+	ActorID     string // user_id pelaku
+	Action      string // contoh: UNAUTHORIZED_ACTION
+	ObjectTable string
+	ObjectID    string
+	Route       string
+	Method      string
+	StatusCode  int
+	IP          string
+	Reason      string
 }
 
 type postgresRepository struct {
@@ -90,6 +111,31 @@ func (r *postgresRepository) UpdateMyStatus(ctx context.Context, userID string, 
 	// Tidak ada baris: akun ini bukan tunanetra.
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *postgresRepository) LogDenied(ctx context.Context, ev DeniedEvent) error {
+	payload, err := json.Marshal(map[string]any{
+		"route":       ev.Route,
+		"method":      ev.Method,
+		"status_code": ev.StatusCode,
+		"ip_address":  ev.IP,
+		"reason":      ev.Reason,
+	})
+	if err != nil {
+		return fmt.Errorf("susun payload audit: %w", err)
+	}
+
+	const query = `
+		INSERT INTO public.audit_logs
+		    (actor, action, object_table, object_id, result, new_payload)
+		VALUES ($1, $2, $3, $4, 'DENIED', $5::jsonb)`
+
+	if _, err := r.pool.Exec(ctx, query,
+		ev.ActorID, ev.Action, ev.ObjectTable, ev.ObjectID, string(payload),
+	); err != nil {
+		return fmt.Errorf("catat audit denied: %w", err)
 	}
 	return nil
 }

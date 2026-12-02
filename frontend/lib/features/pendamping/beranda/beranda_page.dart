@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/colors.dart';
 import '../../../core/monitoring_service.dart';
+import '../../../core/weather_service.dart';
 import '../jadwal/jadwal_data.dart';
 import 'tunanetra_location.dart';
 import 'widgets/beranda_empty_state.dart';
@@ -38,6 +39,8 @@ class BerandaPageState extends State<BerandaPage> {
   /// Tunanetra yang datanya sedang dimuat/ditampilkan, dan datanya.
   String? _statusFor;
   MonitoringRecord? _status;
+    /// Suhu udara di lokasi tunanetra (dari Open-Meteo).
+  double? _weatherTemp;
 
   @override
   void initState() {
@@ -62,6 +65,7 @@ class BerandaPageState extends State<BerandaPage> {
 
     _statusFor = id;
     _status = null;
+     _weatherTemp = null;
     _fetchStatus();
   }
 
@@ -69,11 +73,21 @@ class BerandaPageState extends State<BerandaPage> {
     final id = _statusFor;
     if (id == null) return;
 
-    try {
+        try {
       final s = await MonitoringService.fetchStatus(id);
       // Pilihan sudah berganti selama menunggu: abaikan hasil ini.
       if (!mounted || id != _statusFor) return;
       setState(() => _status = s);
+
+      // Suhu udara di lokasi tunanetra (di-cache 10 menit).
+      if (s != null && s.hasLocation) {
+        final t = await WeatherService.fetchTemperature(
+          s.latitude!,
+          s.longitude!,
+        );
+        if (!mounted || id != _statusFor) return;
+        setState(() => _weatherTemp = t ?? _weatherTemp);
+      }
     } catch (e) {
       // Data lama dipertahankan; percobaan berikutnya menyusul otomatis.
       debugPrint('Gagal memuat data perangkat tunanetra ($e)');
@@ -136,7 +150,7 @@ class BerandaPageState extends State<BerandaPage> {
                     child: BerandaInfoCard(
                       imagePath: 'assets/icons/suhu.png',
                       value: '--',
-                      label: 'Suhu saat ini',
+                      label: 'Suhu lokasi',
                     ),
                   ),
                 ],
@@ -223,11 +237,13 @@ class BerandaPageState extends State<BerandaPage> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Expanded(
+                                Expanded(
                   child: BerandaInfoCard(
                     imagePath: 'assets/icons/suhu.png',
-                    value: current.temperature ?? '--',
-                    label: 'Suhu saat ini',
+                    value: _weatherTemp != null
+                        ? '${_weatherTemp!.round()}°C'
+                        : '--',
+                    label: 'Suhu lokasi',
                   ),
                 ),
               ],
