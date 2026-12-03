@@ -28,7 +28,11 @@ class _KelolaJadwalPageState extends State<KelolaJadwalPage> {
   @override
   void initState() {
     super.initState();
-    scheduleStore.load();
+    // Tunda ke frame berikutnya agar notifyListeners() di load() tidak
+    // terpanggil saat fase build (memicu "setState during build").
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) scheduleStore.load();
+    });
   }
 
   @override

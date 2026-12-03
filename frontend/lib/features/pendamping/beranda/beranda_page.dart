@@ -43,7 +43,11 @@ class BerandaPageState extends State<BerandaPage> {
   void initState() {
     super.initState();
     scheduleStore.addListener(_onStoreChanged);
-    scheduleStore.load();
+    // Tunda ke frame berikutnya supaya notifyListeners() di dalam load()
+    // tidak terpanggil saat fase build (bisa memicu "setState during build").
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) scheduleStore.load();
+    });
     _timer = Timer.periodic(_pollEvery, (_) => _fetchStatus());
   }
 

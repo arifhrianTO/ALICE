@@ -293,12 +293,14 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error
 		return nil, err
 	}
 	if u == nil || u.Password == nil {
-		_ = audit.Record(ctx, s.pool, "anonymous", "LOGIN", "user", email, "FAILED")
+		_ = audit.RecordAuthLogin(ctx, s.pool, "", "unknown_or_unverified", "LOGIN_FAILED", "FAILURE", 401,
+			map[string]any{"auth_provider": "email", "reason": "invalid_credentials", "identifier_masked": maskEmail(email)})
 		return nil, ErrInvalidCredentials
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(*u.Password), []byte(password)); err != nil {
-		_ = audit.Record(ctx, s.pool, "anonymous", "LOGIN", "user", email, "FAILED")
+		_ = audit.RecordAuthLogin(ctx, s.pool, "", "unknown_or_unverified", "LOGIN_FAILED", "FAILURE", 401,
+			map[string]any{"auth_provider": "email", "reason": "invalid_credentials", "identifier_masked": maskEmail(email)})
 		return nil, ErrInvalidCredentials
 	}
 
@@ -316,13 +318,24 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (*LoginResult, error
 		return nil, err
 	}
 
-	_ = audit.Record(ctx, s.pool, u.UserID, "LOGIN", "user", u.UserID, "SUCCESS")
+	_ = audit.RecordAuthLogin(ctx, s.pool, u.UserID, u.Role, "LOGIN_SUCCESS", "SUCCESS", 200,
+		map[string]any{"auth_provider": u.AuthProvider})
 
 	return &LoginResult{
 		User:      u,
 		Token:     token,
 		ExpiredAt: session.ExpiredAt,
 	}, nil
+}
+
+// maskEmail menyamarkan email untuk audit log (mis. tunanetra1@gmail.com
+// menjadi t***@gmail.com) agar identifier tidak tersimpan mentah.
+func maskEmail(email string) string {
+	at := strings.IndexByte(email, '@')
+	if at <= 0 {
+		return "***"
+	}
+	return email[:1] + "***" + email[at:]
 }
 
 // cleanRegister adalah hasil validasi yang sudah rapi dan siap disimpan.

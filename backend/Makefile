@@ -31,7 +31,9 @@ help: ## Tampilkan daftar perintah
 
 # ---------------------------------------------------------------- harian
 
-run: ## Jalankan server (development)
+run: ## Jalankan server; otomatis membebaskan port kalau sudah terpakai
+	-@if command -v fuser >/dev/null 2>&1; then fuser -k $(or $(APP_PORT),8080)/tcp >/dev/null 2>&1 || true; elif command -v lsof >/dev/null 2>&1; then lsof -ti tcp:$(or $(APP_PORT),8080) 2>/dev/null | xargs -r kill >/dev/null 2>&1 || true; fi
+	@sleep 0.3
 	go run ./cmd/server
 
 build: ## Build binary ke bin/server
