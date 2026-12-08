@@ -39,7 +39,8 @@ class BerandaPageState extends State<BerandaPage> {
   /// Tunanetra yang datanya sedang dimuat/ditampilkan, dan datanya.
   String? _statusFor;
   MonitoringRecord? _status;
-    /// Suhu udara di lokasi tunanetra (dari Open-Meteo).
+
+  /// Suhu udara di lokasi tunanetra (dari Open-Meteo).
   double? _weatherTemp;
 
   @override
@@ -69,7 +70,7 @@ class BerandaPageState extends State<BerandaPage> {
 
     _statusFor = id;
     _status = null;
-     _weatherTemp = null;
+    _weatherTemp = null;
     _fetchStatus();
   }
 
@@ -77,7 +78,7 @@ class BerandaPageState extends State<BerandaPage> {
     final id = _statusFor;
     if (id == null) return;
 
-        try {
+    try {
       final s = await MonitoringService.fetchStatus(id);
       // Pilihan sudah berganti selama menunggu: abaikan hasil ini.
       if (!mounted || id != _statusFor) return;
@@ -136,28 +137,23 @@ class BerandaPageState extends State<BerandaPage> {
             return _page(const [
               DropdownLoadingPlaceholder(),
               SizedBox(height: 14),
-              AddressRow(address: 'Memuat alamat lokasi...'),
-              SizedBox(height: 10),
-              MapLoadingFallback(),
+              _LocationCard(
+                address: AddressRow(address: 'Memuat alamat lokasi...'),
+                map: MapLoadingFallback(),
+                status: _OnlineStatusBar(online: false, label: 'Memuat...'),
+              ),
               SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: BerandaInfoCard(
-                      imagePath: 'assets/icons/baterai.png',
-                      value: '--',
-                      label: 'Baterai saat ini',
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: BerandaInfoCard(
-                      imagePath: 'assets/icons/suhu.png',
-                      value: '--',
-                      label: 'Suhu lokasi',
-                    ),
-                  ),
-                ],
+              _InfoCardRow(
+                left: _InfoCard(
+                  imagePath: 'assets/icons/baterai.png',
+                  value: '--',
+                  label: 'Baterai saat ini',
+                ),
+                right: _InfoCard(
+                  imagePath: 'assets/icons/suhu.png',
+                  value: '--',
+                  label: 'Suhu lokasi',
+                ),
               ),
               SizedBox(height: 14),
               BerandaUpcomingCard(),
@@ -218,39 +214,34 @@ class BerandaPageState extends State<BerandaPage> {
               onSelected: (i) => scheduleStore.selectTunanetra(list[i].id),
             ),
             const SizedBox(height: 14),
-            AddressRow(
-              address: current.address ??
-                  (current.hasLocation
-                      ? '${current.latitude.toStringAsFixed(5)}, '
-                          '${current.longitude.toStringAsFixed(5)}'
-                      : 'Lokasi belum tersedia'),
+            _LocationCard(
+              address: AddressRow(
+                address: current.address ??
+                    (current.hasLocation
+                        ? '${current.latitude.toStringAsFixed(5)}, '
+                            '${current.longitude.toStringAsFixed(5)}'
+                        : 'Lokasi belum tersedia'),
+              ),
+              map: current.hasLocation
+                  ? BerandaMapCard(location: current)
+                  : const _LocationUnavailableCard(),
+              // Online bila data perangkat berhasil diterima.
+              status: _OnlineStatusBar(online: _status != null),
             ),
-            const SizedBox(height: 10),
-            if (current.hasLocation)
-              BerandaMapCard(location: current)
-            else
-              const _LocationUnavailableCard(),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: BerandaInfoCard(
-                    imagePath: 'assets/icons/baterai.png',
-                    value: current.battery ?? '--',
-                    label: 'Baterai saat ini',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                                Expanded(
-                  child: BerandaInfoCard(
-                    imagePath: 'assets/icons/suhu.png',
-                    value: _weatherTemp != null
-                        ? '${_weatherTemp!.round()}°C'
-                        : '--',
-                    label: 'Suhu lokasi',
-                  ),
-                ),
-              ],
+            _InfoCardRow(
+              left: _InfoCard(
+                imagePath: 'assets/icons/baterai.png',
+                value: current.battery ?? '--',
+                label: 'Baterai saat ini',
+              ),
+              right: _InfoCard(
+                imagePath: 'assets/icons/suhu.png',
+                value: _weatherTemp != null
+                    ? '${_weatherTemp!.round()}°C'
+                    : '--',
+                label: 'Suhu lokasi',
+              ),
             ),
             const SizedBox(height: 14),
             BerandaUpcomingCard(
@@ -284,6 +275,186 @@ class BerandaPageState extends State<BerandaPage> {
           ),
           ...children,
         ],
+      ),
+    );
+  }
+}
+
+/// Dua card info (baterai & suhu) dengan lebar dan tinggi yang sama.
+class _InfoCardRow extends StatelessWidget {
+  final Widget left;
+  final Widget right;
+
+  const _InfoCardRow({required this.left, required this.right});
+
+  @override
+  Widget build(BuildContext context) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 12),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
+}
+
+/// Card kecil berisi ikon, nilai, dan label (baterai / suhu).
+/// Label dan nilai selalu satu baris; jika sempit, ukurannya mengecil
+/// otomatis lewat FittedBox.
+class _InfoCard extends StatelessWidget {
+  final String imagePath;
+  final String value;
+  final String label;
+
+  const _InfoCard({
+    required this.imagePath,
+    required this.value,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE6E3EE)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Image.asset(
+            imagePath,
+            width: 32,
+            height: 40,
+            fit: BoxFit.contain,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w500,
+                      color: kTextPurple,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF7A6F9B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Card putih yang membungkus alamat, peta, dan kolom status.
+class _LocationCard extends StatelessWidget {
+  final Widget address;
+  final Widget map;
+  final Widget status;
+
+  const _LocationCard({
+    required this.address,
+    required this.map,
+    required this.status,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE6E3EE)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          address,
+          const SizedBox(height: 10),
+          map,
+          const SizedBox(height: 10),
+          status,
+        ],
+      ),
+    );
+  }
+}
+
+/// Kolom status di bawah peta: hijau "Online", abu-abu bila tidak online.
+class _OnlineStatusBar extends StatelessWidget {
+  final bool online;
+  final String? label;
+
+  const _OnlineStatusBar({required this.online, this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = online ? const Color(0xFFB9F6B9) : const Color(0xFFEDECEF);
+    final border = online ? const Color(0xFF4CD964) : const Color(0xFFDDDBE3);
+    final fg = online ? const Color(0xFF1B5E20) : Colors.black45;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label ?? (online ? 'Online' : 'Offline'),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: fg,
+        ),
       ),
     );
   }
