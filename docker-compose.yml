@@ -24,7 +24,18 @@ services:
       POSTGRES_DB: db_alice
     volumes:
       # Volume bernama: data tetap ada walau container dihapus / di-rebuild.
-      - pgdata:/var/lib/postgresql/data
+      #
+      # PENTING (PostgreSQL 18+): mount HARUS di /var/lib/postgresql -- BUKAN
+      # /var/lib/postgresql/data seperti versi lama.
+      #
+      # Sejak PG 18, image resmi menyimpan data di subfolder berversi
+      # (/var/lib/postgresql/18/docker). Kalau ada mount di path lama,
+      # container MENOLAK start dengan error:
+      #   "there appears to be PostgreSQL data in:
+      #    /var/lib/postgresql/data (unused mount/volume)"
+      #
+      # Gejalanya: container terus "Restarting (1)" tanpa henti.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       # Backend menunggu database benar-benar siap, bukan sekadar "container
       # sudah jalan". Tanpa ini, backend sering gagal konek saat start.
