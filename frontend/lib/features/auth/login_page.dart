@@ -265,6 +265,219 @@ class LoginPage extends StatelessWidget {
     }
   }
 
+
+  /// Menampilkan pop-up Persyaratan Layanan atau Kebijakan Privasi.
+  void _showLegalDialog(
+    BuildContext context, {
+    required String title,
+    required List<Widget> sections,
+  }) {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: Container(
+            constraints: const BoxConstraints(maxHeight: 560),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 22, 14, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        icon: const Icon(Icons.close, color: _ink),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFEAE7F2)),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: sections,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 20),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _bg,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Mengerti',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _legalHeading(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: _ink,
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+
+  Widget _legalParagraph(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        color: Color(0xFF55516A),
+        fontSize: 13,
+        height: 1.55,
+      ),
+    );
+  }
+
+  void _showTerms(BuildContext context) {
+    _showLegalDialog(
+      context,
+      title: 'Persyaratan Layanan',
+      sections: [
+        _legalParagraph(
+          'Dengan menggunakan aplikasi ALICE, Anda menyatakan telah membaca '
+          'dan memahami persyaratan layanan berikut.',
+        ),
+        _legalHeading('1. Penggunaan Layanan'),
+        _legalParagraph(
+          'ALICE menyediakan fitur informasi harian, pengingat, jadwal, '
+          'serta fitur pendukung komunikasi dan pendampingan. Anda wajib '
+          'menggunakan layanan secara bertanggung jawab dan tidak '
+          'menyalahgunakan fitur yang tersedia.',
+        ),
+        _legalHeading('2. Akun Pengguna'),
+        _legalParagraph(
+          'Anda bertanggung jawab menjaga keamanan akun dan memastikan '
+          'informasi yang diberikan benar serta terkini. Jangan membagikan '
+          'kata sandi, kode verifikasi, atau informasi akses kepada orang lain.',
+        ),
+        _legalHeading('3. Fitur Pendampingan dan Lokasi'),
+        _legalParagraph(
+          'Penggunaan fitur penautan, jadwal, dan informasi lokasi harus '
+          'dilakukan dengan persetujuan pihak terkait. Informasi lokasi '
+          'dapat bergantung pada izin perangkat, koneksi, dan ketersediaan '
+          'layanan lokasi.',
+        ),
+        _legalHeading('4. Ketersediaan Layanan'),
+        _legalParagraph(
+          'Beberapa fitur dapat tidak tersedia atau mengalami keterlambatan '
+          'karena gangguan jaringan, perangkat, pemeliharaan, atau faktor '
+          'di luar kendali ALICE. ALICE bukan pengganti layanan darurat.',
+        ),
+        _legalHeading('5. Perubahan Persyaratan'),
+        _legalParagraph(
+          'Persyaratan dapat diperbarui dari waktu ke waktu. Perubahan akan '
+          'ditampilkan melalui aplikasi. Dengan tetap menggunakan layanan '
+          'setelah perubahan berlaku, Anda dianggap menyetujui persyaratan '
+          'yang telah diperbarui.',
+        ),
+      ],
+    );
+  }
+
+  void _showPrivacyPolicy(BuildContext context) {
+    _showLegalDialog(
+      context,
+      title: 'Kebijakan Privasi',
+      sections: [
+        _legalParagraph(
+          'Kebijakan ini menjelaskan bagaimana aplikasi ALICE menggunakan '
+          'dan melindungi informasi pengguna saat layanan digunakan.',
+        ),
+        _legalHeading('1. Informasi yang Dikumpulkan'),
+        _legalParagraph(
+          'ALICE dapat memproses informasi akun seperti nama, alamat email, '
+          'nomor telepon, serta informasi yang Anda masukkan saat menggunakan '
+          'fitur aplikasi. Jika diizinkan, aplikasi juga dapat mengakses '
+          'informasi lokasi untuk mendukung fitur pendampingan.',
+        ),
+        _legalHeading('2. Penggunaan Informasi'),
+        _legalParagraph(
+          'Informasi digunakan untuk menyediakan dan mengelola akun, '
+          'menjalankan fitur aplikasi, menghubungkan pengguna dengan '
+          'pendamping, mengelola jadwal dan pengingat, serta meningkatkan '
+          'keamanan dan kualitas layanan.',
+        ),
+        _legalHeading('3. Berbagi Informasi'),
+        _legalParagraph(
+          'Informasi hanya ditampilkan atau dibagikan sesuai fungsi fitur '
+          'yang digunakan dan izin yang diberikan. Informasi yang berkaitan '
+          'dengan pendampingan dapat terlihat oleh akun yang telah ditautkan '
+          'sesuai mekanisme aplikasi.',
+        ),
+        _legalHeading('4. Keamanan Data'),
+        _legalParagraph(
+          'ALICE menerapkan langkah-langkah yang wajar untuk menjaga '
+          'informasi pengguna. Namun, tidak ada metode penyimpanan atau '
+          'pengiriman data melalui jaringan yang dapat dijamin sepenuhnya '
+          'aman.',
+        ),
+        _legalHeading('5. Izin Perangkat'),
+        _legalParagraph(
+          'Aplikasi dapat meminta izin seperti lokasi dan notifikasi. '
+          'Anda dapat mengatur atau mencabut izin tersebut melalui '
+          'pengaturan perangkat. Beberapa fitur mungkin tidak berfungsi '
+          'optimal jika izin dinonaktifkan.',
+        ),
+        _legalHeading('6. Perubahan Kebijakan'),
+        _legalParagraph(
+          'Kebijakan Privasi dapat diperbarui sesuai perkembangan layanan '
+          'dan kebutuhan perlindungan data. Versi terbaru akan tersedia '
+          'melalui aplikasi.',
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const footerStyle = TextStyle(
@@ -380,6 +593,7 @@ class LoginPage extends StatelessWidget {
 
               Semantics(
                 label: 'Dengan melanjutkan, Anda menyatakan bahwa Anda menyetujui Persyaratan Layanan dan Kebijakan Privasi kami',
+                excludeSemantics: false,
                 child: RichText(
                   textAlign: TextAlign.center,
                   text: TextSpan(
@@ -388,9 +602,29 @@ class LoginPage extends StatelessWidget {
                       const TextSpan(
                         text: 'Dengan melanjutkan, Anda menyatakan bahwa bahwa Anda menyetujui ',
                       ),
-                      TextSpan(text: 'Persyaratan Layanan', style: linkStyle),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: GestureDetector(
+                          onTap: () => _showTerms(context),
+                          child: Text(
+                            'Persyaratan Layanan',
+                            style: linkStyle,
+                          ),
+                        ),
+                      ),
                       const TextSpan(text: ' dan '),
-                      TextSpan(text: 'Kebijakan Privasi', style: linkStyle),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: GestureDetector(
+                          onTap: () => _showPrivacyPolicy(context),
+                          child: Text(
+                            'Kebijakan Privasi',
+                            style: linkStyle,
+                          ),
+                        ),
+                      ),
                       const TextSpan(text: ' kami'),
                     ],
                   ),
