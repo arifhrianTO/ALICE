@@ -1,0 +1,71 @@
+# Docker Compose ALICE -- menjalankan backend + PostgreSQL sekaligus.
+#
+# Dari folder ini (root repo):
+#   cp .env.example .env          # lalu isi POSTGRES_PASSWORD
+#   docker compose up -d db       # nyalakan database lebih dulu
+#   docker compose up -d --build  # build + jalankan backend
+#
+# Rahasia TIDAK ditulis di sini:
+#   - backend/.env              -> dibaca lewat `env_file`
+#   - backend/service-account.json -> di-mount read-only
+#   - .env (root, tidak di-commit) -> menyediakan POSTGRES_PASSWORD
+#
+# File ini sengaja tidak memuat password apa pun supaya aman di-commit.
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      # Diambil dari file .env di folder ini. Tanda ":?" bikin compose
+      # berhenti dengan pesan jelas kalau variabelnya belum diisi.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di file .env root}
+      POSTGRES_DB: db_alice
+    volumes:
+      # Volume bernama: data tetap ada walau container dihapus / di-rebuild.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Backend menunggu database benar-benar siap, bukan sekadar "container
+      # sudah jalan". Tanpa ini, backend sering gagal konek saat start.
+      test: ["CMD-SHELL", "pg_isready -U postgres -d db_alice"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    # SENGAJA tidak ada "ports:". Database hanya bisa diakses dari network
+    # internal compose, tidak pernah terekspos ke internet.
+    networks: [alice]
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    # Membaca seluruh isi backend/.env (DB_USER, PROFILE_ENCRYPTION_KEY, dst).
+    env_file: ./backend/.env
+    environment:
+      APP_ENV: production
+      # Menimpa DB_HOST=localhost di backend/.env. Dari dalam container,
+      # "localhost" berarti container backend sendiri, bukan database.
+      # "db" adalah nama service di bawah, yang otomatis jadi hostname.
+      DB_HOST: db
+      DB_PORT: "5432"
+      FIREBASE_CREDENTIALS_FILE: /app/service-account.json
+      TZ: Asia/Jakarta
+    volumes:
+      # :ro = read-only, supaya container tidak bisa mengubah kunci Firebase.
+      # File ini HARUS ada di backend/ sebelum `up`, kalau tidak Docker
+      # justru membuat folder bernama sama dan backend gagal membacanya.
+      - ./backend/service-account.json:/app/service-account.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [alice]
+
+volumes:
+  pgdata:
+
+networks:
+  alice:
+    driver: bridge
