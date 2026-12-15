@@ -1,0 +1,20 @@
+# File yang TIDAK dikirim ke dalam image.
+#
+# Ini lapisan pengaman kedua: .env dan service-account.json juga tidak
+# di-COPY oleh Dockerfile, tapi kalau suatu saat ada orang menambah
+# `COPY . .` di tahap runtime, daftar ini mencegah rahasianya ikut bocor.
+
+# --- Rahasia (jangan pernah masuk image) ---
+.env
+service-account.json
+*-service-account.json
+*firebase-adminsdk*.json
+
+# --- Hasil build ---
+bin/
+dist/
+
+# --- Sampah yang tidak dipakai di dalam image ---
+.git/
+.gitignore
+*.md
