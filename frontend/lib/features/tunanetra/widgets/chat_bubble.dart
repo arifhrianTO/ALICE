@@ -6,10 +6,16 @@ class ChatBubble extends StatelessWidget {
   final String label;
   final String? body;
   final bool isUser;
+  final bool isAlert;
   const ChatBubble.user({super.key, required this.label, this.body})
-    : isUser = true;
-  const ChatBubble.alice({super.key, required this.label, this.body})
-    : isUser = false;
+    : isUser = true,
+      isAlert = false;
+  const ChatBubble.alice({
+    super.key,
+    required this.label,
+    this.body,
+    this.isAlert = false,
+  }) : isUser = false;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +31,9 @@ class ChatBubble extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 96),
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: isUser ? Colors.white : AliceColors.blueChat,
+            color: isUser
+                ? Colors.white
+                : (isAlert ? AliceColors.alertChat : AliceColors.blueChat),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(

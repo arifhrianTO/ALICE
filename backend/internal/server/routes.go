@@ -26,6 +26,7 @@ import (
 	"alice-backend/internal/system"
 	"alice-backend/internal/tunanetra"
 	"alice-backend/internal/user"
+	"alice-backend/internal/weather"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -149,6 +150,17 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	assistantHandler := assistant.NewHandler(scheduleRepo)
 	monitoringRepo := monitoring.NewRepository(db)
 	monitoringHandler := monitoring.NewHandler(monitoringRepo)
+
+	// Worker peringatan dini cuaca: memeriksa cuaca tunanetra secara berkala
+	// (lokasi dari tabel visually_impaired) lalu mengirim push FCM kalau
+	// kondisi memburuk. Dijalankan di goroutine sendiri supaya tidak
+	// menghambat server HTTP. Pengaturan interval/ambang ada di konstanta
+	// paket weather.
+	weatherService := weather.NewService(
+		weather.NewRepository(db),
+		notificationService,
+	)
+	go weather.NewWorker(weatherService).Run(context.Background())
 
 	// ---------------------------------------------------------------
 	// Pendaftaran endpoint

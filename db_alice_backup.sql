@@ -1,4 +1,3 @@
-docker compose stop backend--
 -- PostgreSQL database dump
 --
 
@@ -365,6 +364,22 @@ CREATE TABLE public.visually_impaired (
 
 ALTER TABLE public.visually_impaired OWNER TO postgres;
 
+
+--
+-- Name: weather_alert_state; Type: TABLE; Schema: public; Owner: postgres
+--
+
+CREATE TABLE public.weather_alert_state (
+    user_id uuid NOT NULL,
+    last_kind text,
+    last_severity text,
+    last_sent_at timestamp without time zone,
+    updated_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+ALTER TABLE public.weather_alert_state OWNER TO postgres;
+
 --
 -- Name: audit_logs audit_id; Type: DEFAULT; Schema: public; Owner: postgres
 --
@@ -670,6 +685,14 @@ ALTER TABLE ONLY public.visually_impaired
 
 
 --
+-- Name: weather_alert_state weather_alert_state_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.weather_alert_state
+    ADD CONSTRAINT weather_alert_state_pkey PRIMARY KEY (user_id);
+
+
+--
 -- Name: idx_device_token_user; Type: INDEX; Schema: public; Owner: postgres
 --
 
@@ -806,6 +829,14 @@ ALTER TABLE ONLY public.visually_impaired
 
 
 --
+-- Name: weather_alert_state weather_alert_state_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.weather_alert_state
+    ADD CONSTRAINT weather_alert_state_user_id_fkey FOREIGN KEY (user_id) REFERENCES public."user"(user_id) ON DELETE CASCADE;
+
+
+--
 -- Name: SCHEMA public; Type: ACL; Schema: -; Owner: pg_database_owner
 --
 
@@ -910,6 +941,15 @@ GRANT SELECT ON TABLE public.v_user_profile TO viewer_user;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.visually_impaired TO app_user;
 GRANT SELECT,INSERT,UPDATE ON TABLE public.visually_impaired TO operator_user;
 GRANT SELECT ON TABLE public.visually_impaired TO viewer_user;
+
+
+--
+-- Name: TABLE weather_alert_state; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.weather_alert_state TO app_user;
+GRANT SELECT,INSERT,UPDATE ON TABLE public.weather_alert_state TO operator_user;
+GRANT SELECT ON TABLE public.weather_alert_state TO viewer_user;
 
 
 --

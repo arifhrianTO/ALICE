@@ -91,6 +91,14 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// seketika saat notifikasi tiba, tanpa menunggu pemeriksaan berkala.
   StreamSubscription<Map<String, String>>? _pushSubscription;
 
+  /// Teks peringatan cuaca yang tertunda karena dialog permintaan atau TTS
+  /// sedang berjalan. Dibacakan begitu aktivitas itu selesai.
+  String? _pendingWeatherAlert;
+
+  /// Teks peringatan cuaca terakhir, dipakai untuk perintah "bacakan ulang".
+  String? _lastWeatherAlertText;
+  DateTime _lastWeatherAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   // --- Pemantauan permintaan tautan masuk dari pendamping ---
   Timer? _requestPollTimer;
   Timer? _requestRepromptTimer;
@@ -235,6 +243,18 @@ static const _repeatPopupCommands = [
 bool _isRepeatPopupCommand(String text) =>
     _hasAnyPhrase(text, _repeatPopupCommands);
 
+static const _weatherRepeatCommands = [
+  'bacakan ulang peringatan cuaca',
+  'ulangi peringatan cuaca',
+  'bacakan peringatan cuaca',
+  'peringatan cuaca tadi',
+  'ulangi peringatan cuaca ini',
+  'apa isi peringatan cuaca',
+];
+
+bool _isWeatherRepeatCommand(String text) =>
+    _hasAnyPhrase(text, _weatherRepeatCommands);
+
 Future<void> _repeatActivePopup() async {
   if (_disposed ||
       _requestStage == _RequestStage.idle ||
@@ -291,12 +311,18 @@ Future<void> _repeatActivePopup() async {
     _pushSubscription = NotificationService.messages.listen(_onPushMessage);
 
     // Aplikasi yang baru saja dibuka dari notifikasi: aliran di atas belum
-    // sempat mendengarnya. Periksa sekarang juga supaya tidak menunggu
+    // sempat mendengarnya. Tangani sekarang juga supaya tidak menunggu
     // interval berkala. (Pemeriksaan juga aman dijalankan dua kali.)
-    if (NotificationService.consumePendingMessage() != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _checkIncomingRequest(),
-      );
+    final pending = NotificationService.consumePendingMessage();
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_disposed) return;
+        if (pending['type'] == 'weather_alert') {
+          _handleWeatherAlert(pending);
+        } else {
+          _checkIncomingRequest();
+        }
+      });
     }
   }
 
@@ -305,7 +331,79 @@ Future<void> _repeatActivePopup() async {
   /// permintaan tautan maupun permintaan jadwal.
   void _onPushMessage(Map<String, String> data) {
     if (_disposed || _loggingOut) return;
+    if (data['type'] == 'weather_alert') {
+      _handleWeatherAlert(data);
+      return;
+    }
     _checkIncomingRequest();
+  }
+
+  /// Menangani peringatan cuaca dari server.
+  ///
+  /// Kalau sedang ada dialog permintaan atau ALICE sedang bicara, peringatan
+  /// ditunda dulu supaya tidak memotong percakapan yang sedang berjalan.
+  void _handleWeatherAlert(Map<String, String> data) {
+    if (_disposed || _loggingOut) return;
+
+    final message = (data['message'] ?? '').trim();
+    if (message.isEmpty) return;
+
+    // Abaikan kiriman ganda yang sama dalam waktu singkat.
+    final now = DateTime.now();
+    if (message == _lastWeatherAlertText &&
+        now.difference(_lastWeatherAlertAt) < const Duration(minutes: 2)) {
+      return;
+    }
+
+    if (_requestStage != _RequestStage.idle ||
+        TtsService.instance.isSpeaking ||
+        processing) {
+      _pendingWeatherAlert = message;
+      debugPrint('[cuaca] peringatan ditunda sampai aktivitas selesai');
+      return;
+    }
+
+    unawaited(_announceWeatherAlert(message));
+  }
+
+  /// Membacakan peringatan cuaca + getar + bubble peringatan, lalu kembali
+  /// ke mode siap.
+  Future<void> _announceWeatherAlert(
+    String message, {
+    bool showInChat = true,
+  }) async {
+    _lastWeatherAlertText = message;
+    _lastWeatherAlertAt = DateTime.now();
+
+    if (showInChat && mounted) {
+      setState(() {
+        _conversations.insert(0, _Conversation.alert(message));
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
+
+    HapticFeedback.heavyImpact();
+    await _speak(message, then: _resumeWake);
+  }
+
+  /// Membacakan peringatan cuaca tertunda kalau semua aktivitas sudah selesai.
+  void _maybeAnnouncePendingWeather() {
+    if (_disposed || _loggingOut) return;
+    final message = _pendingWeatherAlert;
+    if (message == null) return;
+    if (_requestStage != _RequestStage.idle) return;
+    if (TtsService.instance.isSpeaking) return;
+
+    _pendingWeatherAlert = null;
+    unawaited(_announceWeatherAlert(message));
   }
 
   Future<void> _greet() async {
@@ -453,9 +551,13 @@ Future<void> _repeatActivePopup() async {
     _afterSpeak = null;
     if (action != null) {
       action();
-    } else if (_wakeActive) {
-      _scheduleWakeRestart();
+      return;
     }
+    if (_wakeActive) _scheduleWakeRestart();
+
+    // Setelah semua ucapan selesai, bacakan peringatan cuaca yang sempat
+    // ditunda karena dialog permintaan sedang berjalan.
+    _maybeAnnouncePendingWeather();
   }
 
   /// Getaran singkat selama pengguna berbicara.
@@ -744,6 +846,7 @@ Future<void> _repeatActivePopup() async {
     _wakeActive = _wakeEnabled;
     _listeningWake = false;
     if (_wakeEnabled) _scheduleWakeRestart();
+    _maybeAnnouncePendingWeather();
   }
 
   void _listenForCommand() {
@@ -909,6 +1012,10 @@ Future<void> _repeatActivePopup() async {
     await _handleRequestAnswer(text);
     return;
   }
+    if (_lastWeatherAlertText != null && _isWeatherRepeatCommand(text)) {
+      await _announceWeatherAlert(_lastWeatherAlertText!, showInChat: false);
+      return;
+    }
     if (_awaitingLogoutConfirmation) {
       await _handleLogoutConfirmation(text);
       return;
@@ -1942,6 +2049,16 @@ await _speak(message, then: _resumeWake);
                         }
                         final conversation =
                             _conversations[processing ? index - 1 : index];
+                        if (conversation.isAlert) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: ChatBubble.alice(
+                              label: 'Respon Sistem',
+                              body: conversation.answer,
+                              isAlert: true,
+                            ),
+                          );
+                        }
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 20),
                           child: Column(
@@ -1990,10 +2107,26 @@ class _Conversation {
   final String question;
   final String? answer;
 
-  const _Conversation({required this.question, this.answer});
+  /// True untuk gelembung peringatan cuaca: hanya bubble Respon Sistem
+  /// dengan warna berbeda, tanpa bubble "Suara Anda".
+  final bool isAlert;
 
-  _Conversation copyWith({String? answer}) =>
-      _Conversation(question: question, answer: answer ?? this.answer);
+  const _Conversation({
+    required this.question,
+    this.answer,
+    this.isAlert = false,
+  });
+
+  const _Conversation.alert(String message)
+    : question = '',
+      answer = message,
+      isAlert = true;
+
+  _Conversation copyWith({String? answer}) => _Conversation(
+    question: question,
+    answer: answer ?? this.answer,
+    isAlert: isAlert,
+  );
 }
 
 /// Tahap dialog permintaan tautan yang sedang berjalan.

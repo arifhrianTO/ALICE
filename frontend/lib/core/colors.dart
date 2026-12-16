@@ -19,6 +19,7 @@ class AliceColors {
   static const pinkMid = Color(0xFFF9D8D8);
   static const blueLight = Color(0xFFD9E8FF);
   static const blueChat = Color(0xFFC9E6FF);
+  static const alertChat = Color(0xFFFFE2B8);
   static const bgLight = Color(0xFFF2F3F7);
   static const textPurple = Color(0xFF3D2A85);
   static const textMuted = Color(0xFF8A8AA3);
