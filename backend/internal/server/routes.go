@@ -31,6 +31,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+// uploadDir adalah folder di server tempat file unggahan pengguna
+// disimpan (foto profil ada di uploads/profile). Alamatnya relatif
+// terhadap folder tempat server dijalankan.
+const uploadDir = "uploads"
 
 // Setup merakit seluruh endpoint menjadi satu router siap jalan.
 //
@@ -85,6 +89,10 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	r.NoMethod(func(c *gin.Context) {
 		c.JSON(http.StatusMethodNotAllowed, response.Fail("method tidak didukung untuk endpoint ini"))
 	})
+		// File unggahan (foto profil) disajikan langsung. Alamatnya tidak
+	// bisa ditebak karena nama file acak. Daftar isi folder tidak
+	// ditampilkan oleh r.Static.
+	r.Static("/uploads", uploadDir)
 
 	// ---------------------------------------------------------------
 	// Perakitan dependency (dari dalam ke luar)
@@ -131,7 +139,7 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 
 	// Lapis 3: handler. Hanya tahu soal HTTP.
 	authHandler := auth.NewHandler(authService)
-	profileService := profile.NewService(userRepo)
+	profileService := profile.NewService(userRepo, uploadDir)
 	profileHandler := profile.NewHandler(profileService)
 	tunanetraService := tunanetra.NewService(userRepo)
 	tunanetraHandler := tunanetra.NewHandler(tunanetraService)
@@ -189,6 +197,8 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 			protected.POST("/auth/logout", authHandler.Logout)
 			protected.GET("/profile", profileHandler.Get)
 			protected.PUT("/profile", profileHandler.Update)
+			protected.POST("/profile/photo", profileHandler.UploadPhoto)
+			protected.DELETE("/profile/photo", profileHandler.DeletePhoto)
 
 			// --- Asisten suara ---
 			// Wajib login supaya ALICE tahu jadwal milik siapa yang dibacakan.

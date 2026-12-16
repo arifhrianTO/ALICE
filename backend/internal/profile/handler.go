@@ -2,6 +2,7 @@ package profile
 
 import (
 	"errors"
+	"io"
 	"log"
 	"net/http"
 
@@ -55,6 +56,63 @@ func (h *Handler) Update(c *gin.Context) {
 
 	c.JSON(http.StatusOK, response.OK("profil berhasil diperbarui", res))
 }
+
+// UploadPhoto melayani `POST /api/profile/photo`.
+//
+// Badan permintaan berupa multipart/form-data dengan satu field bernama
+// "photo". Ukuran yang dibaca dibatasi dua kali: MaxBytesReader memutus
+// permintaan yang terlalu besar sebelum dibaca penuh, lalu LimitReader
+// menjaga isi file itu sendiri.
+func (h *Handler) UploadPhoto(c *gin.Context) {
+	// Sisakan 1 MB untuk pembungkus multipart di luar isi file.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxPhotoBytes+1<<20)
+
+	fileHeader, err := c.FormFile("photo")
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, response.Fail("ukuran foto maksimal 5 MB"))
+			return
+		}
+		c.JSON(http.StatusBadRequest, response.Fail("file foto tidak ditemukan"))
+		return
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, response.Fail("file foto tidak bisa dibaca"))
+		return
+	}
+	defer file.Close()
+
+	// Baca satu byte lebih banyak dari batas, supaya Service bisa
+	// membedakan "tepat 5 MB" dari "lebih dari 5 MB".
+	data, err := io.ReadAll(io.LimitReader(file, MaxPhotoBytes+1))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, response.Fail("file foto tidak bisa dibaca"))
+		return
+	}
+
+	res, err := h.svc.SetPhoto(c.Request.Context(), c.GetString("user_id"), data)
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, response.OK("foto profil berhasil diperbarui", res))
+}
+
+// DeletePhoto melayani `DELETE /api/profile/photo`.
+func (h *Handler) DeletePhoto(c *gin.Context) {
+	res, err := h.svc.RemovePhoto(c.Request.Context(), c.GetString("user_id"))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, response.OK("foto profil berhasil dihapus", res))
+}
+
 
 // writeError memilih kode status HTTP yang pantas.
 func writeError(c *gin.Context, err error) {

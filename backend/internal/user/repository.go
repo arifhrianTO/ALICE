@@ -70,6 +70,10 @@ type Repository interface {
 	// Nama masuk ke tabel "user", telepon & alamat ke tabel "companion".
 	// Keduanya dibungkus satu transaksi supaya tidak ada perubahan separuh.
 	UpdateProfile(ctx context.Context, userID, name string, phoneNumber, address *string) error
+
+	// SetPhotoURL menyimpan (atau menghapus, jika nil) alamat foto profil
+	// pendamping di kolom "user".photo_url.
+	SetPhotoURL(ctx context.Context, userID string, photoURL *string) error
 }
 
 // postgresRepository adalah implementasi Repository yang benar-benar
@@ -271,7 +275,7 @@ func profileInsertQuery(role string) (string, error) {
 // ditemukan, hanya kolom telepon & alamatnya bernilai NULL.
 func (r *postgresRepository) FindProfile(ctx context.Context, userID string) (*Profile, error) {
 	const query = `
-		SELECT u.user_id, u.name, u.email, u.role, c.phone_number, c.contact_address
+		SELECT u.user_id, u.name, u.email, u.role, c.phone_number, c.contact_address, u.photo_url
 		FROM "user" u
 		LEFT JOIN public.companion c ON c.user_id = u.user_id
 		WHERE u.user_id = $1`
@@ -284,6 +288,7 @@ func (r *postgresRepository) FindProfile(ctx context.Context, userID string) (*P
 		&p.Role,
 		&p.PhoneNumber,
 		&p.Address,
+		&p.PhotoURL,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -351,6 +356,26 @@ func (r *postgresRepository) UpdateProfile(ctx context.Context, userID, name str
 	})
 }
 
+// SetPhotoURL menyimpan alamat foto profil pendamping.
+//
+// photoURL nil berarti foto dihapus (kolom jadi NULL), sehingga aplikasi
+// kembali menampilkan avatar bawaan.
+//
+// Syarat `role = 'pendamping'` menjaga supaya hanya pendamping yang bisa
+// punya foto; tunanetra memakai avatar bawaan.
+func (r *postgresRepository) SetPhotoURL(ctx context.Context, userID string, photoURL *string) error {
+	return database.WithActor(ctx, r.pool, userID, func(tx pgx.Tx) error {
+		const query = `
+			UPDATE "user"
+			SET photo_url = $2
+			WHERE user_id = $1 AND role = $3::user_role`
+
+		if _, err := tx.Exec(ctx, query, userID, photoURL, RolePendamping); err != nil {
+			return fmt.Errorf("simpan foto profil: %w", err)
+		}
+		return nil
+	})
+}
 // encryptPhone dan encryptAddress membungkus dua hal yang selalu terjadi
 // bersamaan: menangani nilai NULL dan memberi AAD yang benar.
 //

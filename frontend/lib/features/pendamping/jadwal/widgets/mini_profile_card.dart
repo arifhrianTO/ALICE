@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/colors.dart';
 import '../../../../core/connection_service.dart';
 import '../jadwal_data.dart';
+import '../../../../widgets/default_avatar.dart';
 
 /// Kartu tunanetra di halaman Jadwal. Bentuknya sama dengan dropdown di
 /// halaman Beranda, tetapi isinya data tunanetra yang terhubung.
@@ -89,10 +90,7 @@ class _MiniProfileCardState extends State<MiniProfileCard> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const CircleAvatar(
-                radius: 26,
-                backgroundImage: AssetImage('assets/icons/profil.png'),
-              ),
+              const DefaultAvatar(radius: 26),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -224,10 +222,7 @@ class _MiniProfileCardState extends State<MiniProfileCard> {
                   shape: BoxShape.circle,
                   border: Border.all(color: kPurple, width: 2),
                 ),
-                child: const CircleAvatar(
-                  radius: 22,
-                  backgroundImage: AssetImage('assets/icons/profil.png'),
-                ),
+                child: const DefaultAvatar(radius: 22),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -283,10 +278,7 @@ class _MiniProfileCardState extends State<MiniProfileCard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const CircleAvatar(
-          radius: 26,
-          backgroundImage: AssetImage('assets/icons/profil.png'),
-        ),
+        const DefaultAvatar(radius: 26),
         const SizedBox(width: 14),
         Expanded(
           child: Text(

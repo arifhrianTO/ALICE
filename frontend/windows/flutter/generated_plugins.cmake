@@ -5,6 +5,7 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   battery_plus
   facebook_auth_desktop
+  file_selector_windows
   firebase_core
   flutter_secure_storage_windows
   flutter_tts
