@@ -2,7 +2,6 @@ package weather
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 )
@@ -16,10 +15,6 @@ const (
 	rainChancePct      = 60               // ambang peluang hujan (%)
 	windKmh            = 40.0             // ambang angin kencang (km/jam)
 	rainLookaheadHours = 3                // berapa jam ke depan diperiksa
-
-	// MODE UJI: true = jeda antar-peringatan (6 jam) diabaikan supaya
-	// setiap trigger selalu mengirim. Kembalikan ke false setelah selesai uji.
-	testMode = true
 )
 
 const alertTitle = "Peringatan Cuaca"
@@ -195,62 +190,10 @@ func pickAlert(alerts []Alert) *Alert {
 // (SinceLastSeconds) sudah dihitung database, jadi tidak ada perbandingan
 // waktu/zona waktu di sini.
 func shouldSend(state *State) bool {
-	if testMode {
-		return true
-	}
 	if state == nil || state.SinceLastSeconds == nil {
 		return true
 	}
 	return *state.SinceLastSeconds >= alertCooldown.Seconds()
-}
-
-// TriggerTestAlert mengirim peringatan jenis tertentu secara langsung untuk
-// pengujian: tidak mengambil cuaca asli dan tidak mengecek masa jeda.
-// Tetap melewati evaluate() + pickAlert() supaya aturan pemilihan jenis
-// ikut teruji. Dipakai oleh cmd/weathertest.
-func (s *Service) TriggerTestAlert(ctx context.Context, userID string, kind Kind) (*Alert, error) {
-	snap, ok := snapshotForKind(kind)
-	if !ok {
-		return nil, fmt.Errorf("jenis peringatan tidak dikenal: %q (pilih rain_soon, storm, heavy_rain, wind)", kind)
-	}
-	alert := pickAlert(evaluate(snap, s.params))
-	if alert == nil || alert.Kind != kind {
-		return nil, fmt.Errorf("snapshot uji tidak menghasilkan peringatan %s", kind)
-	}
-	if s.notifier == nil {
-		return alert, fmt.Errorf("pengirim notifikasi belum aktif")
-	}
-
-	data := map[string]string{
-		"type":     "weather_alert",
-		"kind":     string(alert.Kind),
-		"severity": string(alert.Severity),
-		"message":  alert.Message,
-	}
-	if err := s.notifier.NotifyUser(ctx, userID, alert.Title, alert.Message, data); err != nil {
-		return alert, err
-	}
-	if err := s.repo.SaveAlert(ctx, userID, alert.Kind, alert.Severity, time.Now()); err != nil {
-		return alert, err
-	}
-	return alert, nil
-}
-
-// snapshotForKind membuat kondisi cuaca buatan yang hanya memicu jenis
-// peringatan yang diminta.
-func snapshotForKind(kind Kind) (Snapshot, bool) {
-	switch kind {
-	case KindRainSoon:
-		return Snapshot{RainChance: rainChancePct}, true
-	case KindStorm:
-		return Snapshot{NowCode: 95}, true
-	case KindHeavyRain:
-		return Snapshot{NowCode: 65}, true
-	case KindWind:
-		return Snapshot{NowWindKmh: windKmh + 10}, true
-	default:
-		return Snapshot{}, false
-	}
 }
 
 func isStorm(code int) bool {

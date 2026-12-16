@@ -67,12 +67,6 @@ func TestShouldSend(t *testing.T) {
 	}
 
 	recent := (1 * time.Hour).Seconds()
-	if testMode {
-		if !shouldSend(&State{SinceLastSeconds: &recent}) {
-			t.Fatal("mode uji harus mengabaikan masa jeda")
-		}
-		return
-	}
 	if shouldSend(&State{SinceLastSeconds: &recent}) {
 		t.Fatal("peringatan 1 jam lalu masih dalam masa jeda")
 	}
