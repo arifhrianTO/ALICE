@@ -4,6 +4,7 @@ import '../../../core/colors.dart';
 import 'koneksi_data.dart';
 import 'tautkan_tunanetra_data.dart';
 import 'widgets/tautkan_tunanetra_dialogs.dart';
+import '../../../widgets/default_avatar.dart';
 
 // =====================================================================
 //  HALAMAN TAUTKAN TUNANETRA
@@ -349,7 +350,7 @@ class _TunanetraCard extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: kPurple, width: 1),
             ),
-            child: const _Avatar(radius: 28),
+            child: const DefaultAvatar(radius: 28),
           ),
           const SizedBox(width: 5),
           Expanded(
@@ -689,16 +690,3 @@ class _PageNav extends StatelessWidget {
   }
 }
 
-class _Avatar extends StatelessWidget {
-  final double radius;
-  const _Avatar({required this.radius});
-
-  @override
-  Widget build(BuildContext context) {
-    return CircleAvatar(
-      radius: radius,
-      backgroundColor: kLightPurple,
-      child: Icon(Icons.person, size: radius * 1.3, color: kDarkPurple),
-    );
-  }
-}

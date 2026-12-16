@@ -68,6 +68,7 @@ type Profile struct {
 	Role        string  `json:"role"`
 	PhoneNumber *string `json:"phone_number,omitempty"`
 	Address     *string `json:"address,omitempty"`
+	PhotoURL    *string `json:"photo_url,omitempty"`
 }
 
 // Account adalah ringkasan akun untuk kebutuhan daftar.

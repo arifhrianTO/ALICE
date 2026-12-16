@@ -10,7 +10,13 @@ package profile
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"alice-backend/internal/shared/validation"
@@ -41,14 +47,32 @@ type UpdateInput struct {
 	Address     string
 }
 
-// Service adalah logika bisnis fitur profil.
-type Service struct {
-	users user.Repository
+const (
+	// MaxPhotoBytes adalah batas ukuran foto profil (5 MB). Handler juga
+	// memakainya untuk membatasi berapa banyak data yang dibaca.
+	MaxPhotoBytes = 5 << 20
+
+	// photoDir adalah subfolder di dalam folder unggahan.
+	photoDir = "profile"
+)
+
+// photoExtensions memetakan jenis isi file yang diterima ke ekstensinya.
+var photoExtensions = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
 }
 
-// NewService merakit Service dengan repository pengguna.
-func NewService(users user.Repository) *Service {
-	return &Service{users: users}
+// Service adalah logika bisnis fitur profil.
+type Service struct {
+	users     user.Repository
+	uploadDir string
+}
+
+// NewService merakit Service dengan repository pengguna dan folder
+// tempat file unggahan disimpan.
+func NewService(users user.Repository, uploadDir string) *Service {
+	return &Service{users: users, uploadDir: uploadDir}
 }
 
 // Get mengambil profil lengkap berdasarkan user_id dari token.
@@ -109,6 +133,97 @@ func (s *Service) Update(ctx context.Context, userID string, in UpdateInput) (*P
 
 	return s.Get(ctx, userID)
 }
+// SetPhoto memvalidasi gambar, menyimpannya sebagai file, lalu mencatat
+// alamatnya di database. Hanya pendamping yang boleh punya foto.
+func (s *Service) SetPhoto(ctx context.Context, userID string, data []byte) (*ProfileResponse, error) {
+	current, err := s.users.FindProfile(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, ErrNotFound
+	}
+	if current.Role != user.RolePendamping {
+		return nil, invalid("hanya pendamping yang dapat mengubah foto profil")
+	}
+	if len(data) == 0 {
+		return nil, invalid("file foto kosong")
+	}
+	if len(data) > MaxPhotoBytes {
+		return nil, invalid("ukuran foto maksimal 5 MB")
+	}
+
+	// Jenis file dibaca dari ISI-nya, bukan dari nama atau header kiriman
+	// klien, karena keduanya bisa dipalsukan.
+	ext, ok := photoExtensions[http.DetectContentType(data)]
+	if !ok {
+		return nil, invalid("foto harus berformat JPEG, PNG, atau WebP")
+	}
+
+	dir := filepath.Join(s.uploadDir, photoDir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, fmt.Errorf("buat folder foto: %w", err)
+	}
+
+	// Nama acak: tidak bisa ditebak, dan tiap unggahan punya alamat baru
+	// sehingga aplikasi tidak menampilkan foto lama dari cache.
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return nil, fmt.Errorf("buat nama foto: %w", err)
+	}
+	filename := hex.EncodeToString(raw[:]) + ext
+
+	if err := os.WriteFile(filepath.Join(dir, filename), data, 0o644); err != nil {
+		return nil, fmt.Errorf("simpan file foto: %w", err)
+	}
+
+	photoURL := "/uploads/" + photoDir + "/" + filename
+	if err := s.users.SetPhotoURL(ctx, userID, &photoURL); err != nil {
+		// Database gagal: buang file yang baru ditulis supaya tidak yatim.
+		_ = os.Remove(filepath.Join(dir, filename))
+		return nil, err
+	}
+
+	s.removeFile(current.PhotoURL)
+	return s.Get(ctx, userID)
+}
+
+// RemovePhoto menghapus foto profil, sehingga aplikasi kembali
+// menampilkan avatar bawaan.
+func (s *Service) RemovePhoto(ctx context.Context, userID string) (*ProfileResponse, error) {
+	current, err := s.users.FindProfile(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if current == nil {
+		return nil, ErrNotFound
+	}
+
+	if err := s.users.SetPhotoURL(ctx, userID, nil); err != nil {
+		return nil, err
+	}
+
+	s.removeFile(current.PhotoURL)
+	return s.Get(ctx, userID)
+}
+
+// removeFile menghapus file foto lama. Kegagalan diabaikan: file yatim
+// tidak merusak apa pun, dan tidak boleh menggagalkan permintaan pengguna.
+//
+// Hanya alamat di bawah /uploads/profile/ yang diproses, dan hanya nama
+// filenya yang dipakai (filepath.Base), supaya nilai aneh di database
+// tidak bisa dipakai untuk menghapus file di luar folder foto.
+func (s *Service) removeFile(photoURL *string) {
+	if photoURL == nil {
+		return
+	}
+	prefix := "/uploads/" + photoDir + "/"
+	if !strings.HasPrefix(*photoURL, prefix) {
+		return
+	}
+	name := filepath.Base(*photoURL)
+	_ = os.Remove(filepath.Join(s.uploadDir, photoDir, name))
+}
 
 // toResponse mengubah struct database menjadi bentuk JSON yang aman.
 //
@@ -128,6 +243,9 @@ func toResponse(p *user.Profile) *ProfileResponse {
 	}
 	if p.Address != nil {
 		res.Address = *p.Address
+	}
+	if p.PhotoURL != nil {
+		res.PhotoURL = *p.PhotoURL
 	}
 	return res
 }

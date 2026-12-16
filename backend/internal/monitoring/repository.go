@@ -129,11 +129,14 @@ func (r *postgresRepository) LogDenied(ctx context.Context, ev DeniedEvent) erro
 
 	const query = `
 		INSERT INTO public.audit_logs
-		    (actor, action, object_table, object_id, result, new_payload)
-		VALUES ($1, $2, $3, $4, 'DENIED', $5::jsonb)`
+			(actor_id, actor_type, event_type, action, object_type, object_id,
+			 route, method, result, status_code, ip_address, details)
+		VALUES ($1, 'user', $2, 'UPDATE_MONITORING', $3, $4,
+			 $5, $6, 'DENIED', $7, $8, $9)`
 
 	if _, err := r.pool.Exec(ctx, query,
-		ev.ActorID, ev.Action, ev.ObjectTable, ev.ObjectID, string(payload),
+		ev.ActorID, ev.Action, ev.ObjectTable, ev.ObjectID,
+		ev.Route, ev.Method, ev.StatusCode, ev.IP, string(payload),
 	); err != nil {
 		return fmt.Errorf("catat audit denied: %w", err)
 	}

@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/colors.dart';
 import 'koneksi_data.dart';
+import '../../../widgets/default_avatar.dart';
 
 // Gambar bulat ungu + tautan putus untuk pop-up "Putuskan tautan".
 const _kPutuskanImage = 'assets/icons/putuskan.png';
-const _kDefaultAvatar = 'assets/icons/profil.png';
+
 
 // Warna semantik (status & hapus), tidak ada padanannya di colors.dart
 const _kDeleteRed = Color(0xFFC62828);
@@ -566,7 +567,7 @@ class ConnectionCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const _Avatar(asset: _kDefaultAvatar),
+          const _Avatar(),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -627,13 +628,10 @@ class ConnectionCard extends StatelessWidget {
 }
 
 class _Avatar extends StatelessWidget {
-  final String? asset;
-  const _Avatar({this.asset});
+  const _Avatar();
 
   @override
   Widget build(BuildContext context) {
-    const fallback = Icon(Icons.person, color: kPurple, size: 26);
-
     return Container(
       width: 56,
       height: 56,
@@ -642,18 +640,7 @@ class _Avatar extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: kPurple, width: 1.5),
       ),
-      child: ClipOval(
-        child: Container(
-          color: Colors.white ,
-          child: asset == null
-              ? fallback
-              : Image.asset(
-                  asset!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => fallback,
-                ),
-        ),
-      ),
+      child: const DefaultAvatar(radius: 24),
     );
   }
 }
