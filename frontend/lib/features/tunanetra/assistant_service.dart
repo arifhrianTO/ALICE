@@ -4,6 +4,7 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/address_formatter.dart';
 import '../../core/api_config.dart';
@@ -49,10 +50,17 @@ class AssistantService {
     }
 
     final now = DateTime.now();
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('session_token') ?? '';
     final response = await http
         .post(
           Uri.parse('${ApiConfig.baseUrl}/api/assistant/ask'),
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            // Endpoint ALICE butuh login: token dipakai server untuk
+            // mengetahui jadwal milik siapa yang harus dibacakan.
+            if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+          },
           body: jsonEncode({
             'question': question,
             'latitude': ?latitude,

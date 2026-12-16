@@ -63,12 +63,17 @@ type Repository interface {
 
 	// Respond: tunanetra menerima (true) atau menolak (false).
 	// Kalau diterima, perubahan diterapkan ke tabel schedule.
-	Respond(ctx context.Context, requestID, tunanetraID string, accept bool) error
+	//
+	// Mengembalikan bahan notifikasi (pendamping pengaju, nama tunanetra,
+	// dan pengajuan lain yang ikut ditolak otomatis) supaya handler bisa
+	// memberi tahu pendamping. Saat jadwal ternyata sudah hilang,
+	// hasilnya tetap diisi walaupun error-nya ErrScheduleGone.
+	Respond(ctx context.Context, requestID, tunanetraID string, accept bool) (*RespondResult, error)
 
 	// CancelRequest: pendamping membatalkan pengajuan yang masih Menunggu.
 	CancelRequest(ctx context.Context, requestID, companionID string) error
 
-		// NotifyInfo: bahan teks push untuk satu pengajuan.
+	// NotifyInfo: bahan teks push untuk satu pengajuan.
 	NotifyInfo(ctx context.Context, requestID string) (*NotifyInfo, error)
 }
 
@@ -301,30 +306,48 @@ func (r *postgresRepository) CreateRequest(ctx context.Context, in CreateInput) 
 	return newID, nil
 }
 
-func (r *postgresRepository) Respond(ctx context.Context, requestID, tunanetraID string, accept bool) error {
+func (r *postgresRepository) Respond(ctx context.Context, requestID, tunanetraID string, accept bool) (*RespondResult, error) {
 	gone := false
+	var res *RespondResult
 
 	err := database.WithActor(ctx, r.pool, tunanetraID, func(tx pgx.Tx) error {
 		// Kunci baris pengajuan supaya tidak dijawab dua kali bersamaan.
+		// Nama tunanetra & companion_id ikut diambil untuk bahan notifikasi.
 		var action string
 		var scheduleID, title, repeat, tm, day, startDate *string
 		var reminder *int
+		var companionID, tunanetraName string
 		const load = `
-			SELECT action::text, schedule_id::text, title, repeat_type::text,
-			       to_char(time, 'HH24:MI'), day::text,
-			       to_char(start_date, 'YYYY-MM-DD'), reminder_minutes::int
-			FROM public.schedule_request
-			WHERE schedule_request_id = $1::uuid
-			  AND visually_impaired_id = $2::uuid
-			  AND submission_status = 'Menunggu'
-			FOR UPDATE`
+			SELECT sr.action::text, sr.schedule_id::text, sr.title, sr.repeat_type::text,
+			       to_char(sr.time, 'HH24:MI'), sr.day::text,
+			       to_char(sr.start_date, 'YYYY-MM-DD'), sr.reminder_minutes::int,
+			       sr.companion_id::text, vi.name
+			FROM public.schedule_request sr
+			JOIN public."user" vi ON vi.user_id = sr.visually_impaired_id
+			WHERE sr.schedule_request_id = $1::uuid
+			  AND sr.visually_impaired_id = $2::uuid
+			  AND sr.submission_status = 'Menunggu'
+			FOR UPDATE OF sr`
 		err := tx.QueryRow(ctx, load, requestID, tunanetraID).
-			Scan(&action, &scheduleID, &title, &repeat, &tm, &day, &startDate, &reminder)
+			Scan(&action, &scheduleID, &title, &repeat, &tm, &day, &startDate, &reminder,
+				&companionID, &tunanetraName)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrRequestNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("ambil pengajuan jadwal: %w", err)
+		}
+
+		res = &RespondResult{
+			RequestID:     requestID,
+			TunanetraName: tunanetraName,
+			CompanionID:   companionID,
+			Action:        action,
+			Title:         derefStr(title),
+			Time:          derefStr(tm),
+			RepeatType:    derefStr(repeat),
+			Day:           derefStr(day),
+			StartDate:     derefStr(startDate),
 		}
 
 		if accept {
@@ -371,6 +394,14 @@ func (r *postgresRepository) Respond(ctx context.Context, requestID, tunanetraID
 				}
 
 			case ActionHapus:
+				// Catat dulu pengajuan lain yang menunggu untuk jadwal ini,
+				// supaya pendampingnya juga bisa diberi tahu sebelum ditolak.
+				siblings, err := r.pendingSiblings(ctx, tx, scheduleID, requestID)
+				if err != nil {
+					return err
+				}
+				res.AutoRejected = siblings
+
 				// Pengajuan lain yang menunggu untuk jadwal ini ikut ditolak,
 				// karena jadwalnya akan hilang.
 				const rejectOthers = `
@@ -413,12 +444,55 @@ func (r *postgresRepository) Respond(ctx context.Context, requestID, tunanetraID
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if gone {
-		return ErrScheduleGone
+		return res, ErrScheduleGone
 	}
-	return nil
+	return res, nil
+}
+
+// pendingSiblings mengambil pengajuan lain yang masih "Menunggu" untuk
+// jadwal yang sama. Dipakai untuk memberi tahu pendampingnya bahwa
+// pengajuannya ikut ditolak saat tunanetra menyetujui penghapusan jadwal.
+func (r *postgresRepository) pendingSiblings(ctx context.Context, tx pgx.Tx, scheduleID *string, requestID string) ([]AutoRejectedItem, error) {
+	const query = `
+		SELECT sr.schedule_request_id::text, sr.companion_id::text, sr.action::text,
+		       sr.title, to_char(sr.time, 'HH24:MI')
+		FROM public.schedule_request sr
+		WHERE sr.schedule_id = $1::uuid
+		  AND sr.submission_status = 'Menunggu'
+		  AND sr.schedule_request_id <> $2::uuid`
+
+	rows, err := tx.Query(ctx, query, scheduleID, requestID)
+	if err != nil {
+		return nil, fmt.Errorf("ambil pengajuan lain: %w", err)
+	}
+	defer rows.Close()
+
+	var items []AutoRejectedItem
+	for rows.Next() {
+		var it AutoRejectedItem
+		var title, tm *string
+		if err := rows.Scan(&it.RequestID, &it.CompanionID, &it.Action, &title, &tm); err != nil {
+			return nil, fmt.Errorf("baca pengajuan lain: %w", err)
+		}
+		it.Title = derefStr(title)
+		it.Time = derefStr(tm)
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("ambil pengajuan lain: %w", err)
+	}
+	return items, nil
+}
+
+// derefStr mengubah *string menjadi string; nil menjadi "".
+func derefStr(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (r *postgresRepository) CancelRequest(ctx context.Context, requestID, companionID string) error {
@@ -433,7 +507,7 @@ func (r *postgresRepository) CancelRequest(ctx context.Context, requestID, compa
 		if err != nil {
 			return fmt.Errorf("batalkan pengajuan jadwal: %w", err)
 		}
-				if tag.RowsAffected() == 0 {
+		if tag.RowsAffected() == 0 {
 			return ErrRequestNotFound
 		}
 		return nil

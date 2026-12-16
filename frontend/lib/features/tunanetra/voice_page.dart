@@ -293,8 +293,10 @@ Future<void> _repeatActivePopup() async {
     }
     await _speak(
       'Halo, selamat datang di ALICE. Tekan tombol mikrofon lalu ucapkan pertanyaan Anda. '
-      'Anda bisa bertanya tentang waktu, tanggal, cuaca, atau lokasi Anda. '
-      'Ucapkan keluar untuk mengakhiri sesi.',
+      'Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, baterai, atau jadwal Anda. '
+      'Untuk jadwal, coba ucapkan: apa saja jadwal saya, jadwal saya hari ini, '
+      'atau detail jadwal diikuti nama jadwalnya. '
+      'Ucapkan bantuan untuk keterangan lain, dan ucapkan keluar untuk mengakhiri sesi.',
       then: _resumeWake,
     );
   }
@@ -726,14 +728,17 @@ Future<void> _repeatActivePopup() async {
       _noMatchRetries++;
       HapticFeedback.heavyImpact();
       await _speak(
-        'Maaf, saya tidak mendengar dengan jelas. Silakan ucapkan ulang.',
+        'Maaf, saya tidak mendengar dengan jelas. Silakan ucapkan ulang. '
+        'Kalau perlu, ucapkan bantuan untuk tahu apa saja yang bisa saya lakukan.',
         then: _listenForCommand,
       );
       return;
     }
     _noMatchRetries = 0;
     await _speak(
-      'Saya belum mendengar ucapan Anda. Silakan tekan tombol mikrofon lalu ucapkan pertanyaan Anda.',
+      'Saya belum mendengar ucapan Anda. Silakan tekan tombol mikrofon lalu ucapkan pertanyaan Anda. '
+      'Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, baterai, atau jadwal. '
+      'Ucapkan bantuan untuk keterangan lebih lanjut.',
       then: _resumeWake,
     );
   }
@@ -1236,7 +1241,7 @@ if (description.isNotEmpty) {
 
   final reminder = request.reminderMinutes ?? 0;
   if (reminder > 0) {
-    lines.add('Pengingat: $reminder menit sebelumnya');
+    lines.add('Pengingat: $reminder menit sebelum jadwal dimulai');
   }
 
   return lines.join('\n');
@@ -1343,7 +1348,7 @@ String _scheduleActionInstruction(String action) {
 
   final reminderMinutes = request.reminderMinutes ?? 0;
   if (reminderMinutes > 0) {
-    parts.add('pengingat $reminderMinutes menit sebelumnya');
+    parts.add('pengingat $reminderMinutes menit sebelum jadwal dimulai');
   }
 
   return '${parts.join(', ')}. '

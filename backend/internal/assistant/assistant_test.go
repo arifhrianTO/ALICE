@@ -5,10 +5,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"alice-backend/internal/schedule"
 )
 
 func TestAskMatchesBasicFAQ(t *testing.T) {
-	handler := NewHandler()
+	handler := NewHandler(nil)
 	tests := []struct {
 		question string
 		intent   string
@@ -32,7 +34,7 @@ func TestAskMatchesBasicFAQ(t *testing.T) {
 }
 
 func TestAskUsesDeviceTimezoneOffset(t *testing.T) {
-	answer, err := NewHandler().Ask(context.Background(), AskRequest{
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{
 		Question:              "sekarang jam berapa",
 		TimezoneOffsetMinutes: -420,
 	})
@@ -45,7 +47,7 @@ func TestAskUsesDeviceTimezoneOffset(t *testing.T) {
 }
 
 func TestWeatherWithoutCoordinatesRequestsLocation(t *testing.T) {
-	answer, err := NewHandler().Ask(context.Background(), AskRequest{Question: "Apakah hari ini hujan?"})
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{Question: "Apakah hari ini hujan?"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +101,7 @@ func TestRelativeTimeAnswers(t *testing.T) {
 }
 
 func TestAskHandlesRelativeDates(t *testing.T) {
-	answer, err := NewHandler().Ask(context.Background(), AskRequest{Question: "besok tanggal berapa", TimezoneOffsetMinutes: 420})
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{Question: "besok tanggal berapa", TimezoneOffsetMinutes: 420})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +111,7 @@ func TestAskHandlesRelativeDates(t *testing.T) {
 }
 
 func TestAskLocationUseCases(t *testing.T) {
-	handler := NewHandler()
+	handler := NewHandler(nil)
 
 	named, err := handler.Ask(context.Background(), AskRequest{Question: "saya sedang dimana", LocationName: "Batam"})
 	if err != nil {
@@ -138,7 +140,7 @@ func TestAskLocationUseCases(t *testing.T) {
 }
 
 func TestAskLocationUsesFullNameWithoutSekitar(t *testing.T) {
-	answer, err := NewHandler().Ask(context.Background(), AskRequest{
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{
 		Question:     "saya sedang di mana",
 		LocationName: "Jl. Ahmad Yani No. 12, Batu Selicin, Batam, Lubuk Baja, Kepulauan Riau",
 	})
@@ -157,7 +159,7 @@ func TestAskLocationUsesFullNameWithoutSekitar(t *testing.T) {
 }
 
 func TestAskBatteryUseCases(t *testing.T) {
-	handler := NewHandler()
+	handler := NewHandler(nil)
 
 	noData, err := handler.Ask(context.Background(), AskRequest{Question: "berapa baterai saya"})
 	if err != nil {
@@ -229,5 +231,155 @@ func TestFormatForecast(t *testing.T) {
 	want := "Hari ini (hari Jumat, 20 November): suhu 25 sampai 31 derajat, cerah berawan, peluang hujan 40 persen. Besok (hari Sabtu, 21 November): suhu 26 sampai 30 derajat, berawan, peluang hujan 60 persen."
 	if got != want {
 		t.Fatalf("formatForecast() = %q; want %q", got, want)
+	}
+}
+
+// ---------------------------------------------------------------------
+// Jadwal
+// ---------------------------------------------------------------------
+
+// fakeSchedules memenuhi ScheduleReader untuk pengujian tanpa database.
+type fakeSchedules struct {
+	items []schedule.Schedule
+}
+
+func (f fakeSchedules) ListSchedules(ctx context.Context, userID, tunanetraID string) ([]schedule.Schedule, error) {
+	return f.items, nil
+}
+
+// sampleSchedules: dua jadwal harian, satu mingguan hari Rabu, dan satu
+// sekali saja pada Sabtu 5 Desember 2026.
+func sampleSchedules() []schedule.Schedule {
+	wednesday := "Rabu"
+	wednesdayStart := "2026-12-02"
+	saturdayStart := "2026-12-05"
+
+	return []schedule.Schedule{
+		{ID: "1", Title: "Minum obat", RepeatType: schedule.RepeatDaily, Time: "08:00", ReminderMinutes: 10},
+		{ID: "2", Title: "Senam pagi", RepeatType: schedule.RepeatDaily, Time: "06:00", ReminderMinutes: 5},
+		{ID: "3", Title: "Kontrol dokter", RepeatType: schedule.RepeatWeekly, Time: "10:00", Day: &wednesday, StartDate: &wednesdayStart, ReminderMinutes: 30},
+		{ID: "4", Title: "Jalan sore", RepeatType: schedule.RepeatNone, Time: "17:00", StartDate: &saturdayStart, ReminderMinutes: 0},
+	}
+}
+
+func TestScheduleAllListsNamesOnly(t *testing.T) {
+	got := allScheduleAnswer(sampleSchedules())
+	want := "Anda memiliki 4 jadwal: Minum obat, Senam pagi, Kontrol dokter, Jalan sore."
+	if got != want {
+		t.Fatalf("allScheduleAnswer() = %q; want %q", got, want)
+	}
+}
+
+func TestScheduleAllEmpty(t *testing.T) {
+	if got := allScheduleAnswer(nil); got != "Anda belum memiliki jadwal." {
+		t.Fatalf("allScheduleAnswer() = %q", got)
+	}
+}
+
+func TestScheduleToday(t *testing.T) {
+	// Rabu 9 Desember 2026: dua jadwal harian + jadwal mingguan hari Rabu.
+	wednesday := time.Date(2026, 12, 9, 9, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	if got, want := todayScheduleAnswer(sampleSchedules(), wednesday),
+		"Hari ini Anda memiliki 3 jadwal: Minum obat, Senam pagi, Kontrol dokter."; got != want {
+		t.Fatalf("todayScheduleAnswer(Rabu) = %q; want %q", got, want)
+	}
+
+	// Sabtu 5 Desember 2026: dua jadwal harian + jadwal sekali saja.
+	saturday := time.Date(2026, 12, 5, 9, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	if got, want := todayScheduleAnswer(sampleSchedules(), saturday),
+		"Hari ini Anda memiliki 3 jadwal: Minum obat, Senam pagi, Jalan sore."; got != want {
+		t.Fatalf("todayScheduleAnswer(Sabtu) = %q; want %q", got, want)
+	}
+
+	// Senin 7 Desember 2026: hanya dua jadwal harian.
+	monday := time.Date(2026, 12, 7, 9, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	if got, want := todayScheduleAnswer(sampleSchedules(), monday),
+		"Hari ini Anda memiliki 2 jadwal: Minum obat, Senam pagi."; got != want {
+		t.Fatalf("todayScheduleAnswer(Senin) = %q; want %q", got, want)
+	}
+}
+
+func TestScheduleDetail(t *testing.T) {
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"minum obat", "Jadwal Minum obat, pukul 08.00, setiap hari, pengingat 10 menit sebelum jadwal dimulai."},
+		{"kontrol dokter", "Jadwal Kontrol dokter, pukul 10.00, setiap hari Rabu, pengingat 30 menit sebelum jadwal dimulai."},
+		{"jalan sore", "Jadwal Jalan sore, pukul 17.00, sekali saja pada 5 Desember 2026."},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := detailScheduleAnswer(sampleSchedules(), test.name)
+			if got != test.want {
+				t.Fatalf("detailScheduleAnswer(%q) = %q; want %q", test.name, got, test.want)
+			}
+		})
+	}
+}
+
+func TestScheduleDetailNotFound(t *testing.T) {
+	got := detailScheduleAnswer(sampleSchedules(), "olahraga")
+	if !strings.Contains(got, "tidak menemukan") || !strings.Contains(got, "Minum obat") {
+		t.Fatalf("unexpected not-found answer: %q", got)
+	}
+}
+
+func TestScheduleDetailAmbiguous(t *testing.T) {
+	items := []schedule.Schedule{
+		{ID: "1", Title: "Minum obat pagi", RepeatType: schedule.RepeatDaily, Time: "08:00"},
+		{ID: "2", Title: "Minum obat malam", RepeatType: schedule.RepeatDaily, Time: "20:00"},
+	}
+	got := detailScheduleAnswer(items, "minum obat")
+	if !strings.Contains(got, "beberapa jadwal yang cocok") {
+		t.Fatalf("unexpected ambiguous answer: %q", got)
+	}
+}
+
+func TestScheduleNameFromQuestion(t *testing.T) {
+	tests := map[string]string{
+		"detail jadwal minum obat":              "minum obat",
+		"detail jadwal saya minum obat":         "minum obat",
+		"detail jadwal yang namanya senam pagi": "senam pagi",
+		"detail jadwal":                         "",
+	}
+	for question, want := range tests {
+		if got := scheduleNameFromQuestion(normalize(question)); got != want {
+			t.Fatalf("scheduleNameFromQuestion(%q) = %q; want %q", question, got, want)
+		}
+	}
+}
+
+func TestAskScheduleIntents(t *testing.T) {
+	handler := NewHandler(fakeSchedules{items: sampleSchedules()})
+	tests := []struct {
+		question string
+		intent   string
+	}{
+		{"apa saja jadwal saya", "schedule_all"},
+		{"daftar jadwal saya", "schedule_all"},
+		{"jadwal saya hari ini apa", "schedule_today"},
+		{"detail jadwal minum obat", "schedule_detail"},
+	}
+	for _, test := range tests {
+		t.Run(test.intent, func(t *testing.T) {
+			answer, err := handler.Ask(context.Background(), AskRequest{Question: test.question, UserID: "user-1"})
+			if err != nil {
+				t.Fatalf("Ask() error = %v", err)
+			}
+			if answer.Intent != test.intent || strings.TrimSpace(answer.Answer) == "" {
+				t.Fatalf("Ask(%q) = %+v; want intent %q", test.question, answer, test.intent)
+			}
+		})
+	}
+}
+
+func TestAskScheduleWithoutUser(t *testing.T) {
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{Question: "apa saja jadwal saya"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer.Intent != "schedule" || strings.TrimSpace(answer.Answer) == "" {
+		t.Fatalf("unexpected answer: %+v", answer)
 	}
 }

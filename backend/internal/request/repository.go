@@ -52,6 +52,17 @@ type Repository interface {
 	// yang masih berstatus "Menunggu" yang boleh berubah. Mengembalikan
 	// ErrNotFound kalau tidak ada baris yang cocok.
 	Respond(ctx context.Context, requestID, tunanetraID string, accept bool) error
+
+	// RespondNotifyInfo mengambil bahan notifikasi setelah tunanetra
+	// menjawab sebuah pengajuan tautan: pendamping pengaju (penerima
+	// notifikasi) dan nama tunanetra yang menjawab.
+	RespondNotifyInfo(ctx context.Context, requestID string) (*RespondNotifyInfo, error)
+}
+
+// RespondNotifyInfo adalah bahan untuk menyusun teks push jawaban tautan.
+type RespondNotifyInfo struct {
+	CompanionID   string
+	TunanetraName string
 }
 
 type postgresRepository struct {
@@ -245,4 +256,21 @@ func (r *postgresRepository) Respond(ctx context.Context, requestID, tunanetraID
 		}
 		return nil
 	})
+}
+
+// RespondNotifyInfo mengambil pendamping pengaju dan nama tunanetra yang
+// menjawab. Dipanggil setelah Respond sukses; barisnya masih ada karena
+// hanya statusnya yang berubah.
+func (r *postgresRepository) RespondNotifyInfo(ctx context.Context, requestID string) (*RespondNotifyInfo, error) {
+	const query = `
+		SELECT r.companion_id::text, v.name
+		FROM request r
+		JOIN "user" v ON v.user_id = r.visually_impaired_id
+		WHERE r.request_id = $1`
+
+	var info RespondNotifyInfo
+	if err := r.pool.QueryRow(ctx, query, requestID).Scan(&info.CompanionID, &info.TunanetraName); err != nil {
+		return nil, fmt.Errorf("ambil bahan notifikasi jawaban tautan: %w", err)
+	}
+	return &info, nil
 }
