@@ -10,6 +10,7 @@ import 'core/notification_service.dart';
 import 'features/auth/splash_page.dart';
 import 'features/pendamping/beranda/beranda_page.dart';
 import 'features/pendamping/jadwal/jadwal_page.dart';
+import 'features/pendamping/jadwal/jadwal_data.dart';
 import 'features/pendamping/koneksi/koneksi_page.dart';
 import 'features/pendamping/koneksi/tautkan_tunanetra_page.dart';
 import 'features/pendamping/profile/profile_page.dart';
@@ -94,6 +95,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   /// perangkatnya) muncul sendiri tanpa perlu menarik layar.
   Timer? _koneksiPollTimer;
 
+  /// Langganan notifikasi push dari backend (jawaban tunanetra atas
+  /// pengajuan tautan/jadwal). Payload-nya hanya memicu penyegaran tab.
+  StreamSubscription<Map<String, String>>? _pushSub;
+
   Future<void> _openTautkan() async {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const TautkanTunanetraPage()),
@@ -112,10 +117,44 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       if (!mounted || _index != 1) return;
       _koneksiKey.currentState?.silentRefresh();
     });
+    _listenToPush();
+  }
+
+  /// Berlangganan notifikasi balik dari tunanetra (jawaban pengajuan tautan
+  /// maupun jadwal). Saat aplikasi sedang di depan, FCM tidak menampilkan
+  /// notifikasi sendiri; pesannya cukup dipakai untuk menyegarkan data.
+  void _listenToPush() {
+    _pushSub = NotificationService.messages.listen(_onPushMessage);
+
+    // Aplikasi yang baru dibuka dari notifikasi: aliran di atas belum sempat
+    // mendengarnya. Segarkan sekarang agar data langsung terbarui.
+    if (NotificationService.consumePendingMessage() != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _refreshForPush(null),
+      );
+    }
+  }
+
+  void _onPushMessage(Map<String, String> data) {
+    if (!mounted) return;
+    _refreshForPush(data['type']);
+  }
+
+  /// Menyegarkan tab yang relevan sesuai jenis notifikasi. Tipe tak dikenal
+  /// (atau null untuk pesan tertunda) menyegarkan keduanya agar aman.
+  void _refreshForPush(String? type) {
+    if (type == null || type == 'connection_response') {
+      _koneksiKey.currentState?.refresh();
+      _berandaKey.currentState?.refresh();
+    }
+    if (type == null || type == 'schedule_response') {
+      scheduleStore.load();
+    }
   }
 
   @override
   void dispose() {
+    _pushSub?.cancel();
     _koneksiPollTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

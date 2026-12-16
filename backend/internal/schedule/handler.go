@@ -241,9 +241,10 @@ func (h *Handler) Respond(c *gin.Context) {
 		return
 	}
 
-	err := h.repo.Respond(c.Request.Context(), id, c.GetString("user_id"), *req.Accept)
+	result, err := h.repo.Respond(c.Request.Context(), id, c.GetString("user_id"), *req.Accept)
 	switch {
 	case err == nil:
+		h.notifyResponse(c.Request.Context(), result, *req.Accept, false)
 		msg := "pengajuan ditolak"
 		if *req.Accept {
 			msg = "pengajuan disetujui"
@@ -252,6 +253,9 @@ func (h *Handler) Respond(c *gin.Context) {
 	case errors.Is(err, ErrRequestNotFound):
 		c.JSON(http.StatusNotFound, response.Fail("pengajuan tidak ditemukan"))
 	case errors.Is(err, ErrScheduleGone):
+		// Pengajuan otomatis ditolak karena jadwalnya sudah hilang; pendamping
+		// tetap diberi tahu supaya tidak menunggu tanpa kabar.
+		h.notifyResponse(c.Request.Context(), result, true, true)
 		c.JSON(http.StatusConflict, response.Fail("jadwal sudah tidak ada, pengajuan ditolak otomatis"))
 	default:
 		serverError(c, "respond", err)

@@ -14,6 +14,7 @@ import (
 
 	"alice-backend/internal/assistant"
 	"alice-backend/internal/auth"
+	"alice-backend/internal/monitoring"
 	"alice-backend/internal/notification"
 	"alice-backend/internal/profile"
 	"alice-backend/internal/request"
@@ -25,7 +26,6 @@ import (
 	"alice-backend/internal/system"
 	"alice-backend/internal/tunanetra"
 	"alice-backend/internal/user"
-	"alice-backend/internal/monitoring"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -139,12 +139,14 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	requestHandler := request.NewHandler(requestService)
 	notificationHandler := notification.NewHandler(notificationService)
 	health := system.NewHealthHandler(db)
-	assistantHandler := assistant.NewHandler()
 
 	tunanetraRepo := tunanetra.NewRepository(db)
 	tunanetraSearch := tunanetra.NewSearchHandler(tunanetraRepo)
 	scheduleRepo := schedule.NewRepository(db)
 	scheduleHandler := schedule.NewHandler(scheduleRepo, notificationService)
+	// Alice memakai repository jadwal untuk membaca jadwal milik pengguna
+	// yang sedang bertanya (lihat catatan pada endpoint /assistant/ask).
+	assistantHandler := assistant.NewHandler(scheduleRepo)
 	monitoringRepo := monitoring.NewRepository(db)
 	monitoringHandler := monitoring.NewHandler(monitoringRepo)
 
@@ -157,7 +159,6 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 		// --- sudah ada, jangan diubah bentuk balasannya ---
 		// Aplikasi Flutter sudah bergantung pada bentuk lama ini.
 		api.GET("/hello", system.Hello)
-		api.POST("/assistant/ask", assistantHandler.Handle)
 
 		// --- M0: fondasi ---
 		api.GET("/health", health.Check)
@@ -176,6 +177,10 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 			protected.POST("/auth/logout", authHandler.Logout)
 			protected.GET("/profile", profileHandler.Get)
 			protected.PUT("/profile", profileHandler.Update)
+
+			// --- Asisten suara ---
+			// Wajib login supaya ALICE tahu jadwal milik siapa yang dibacakan.
+			protected.POST("/assistant/ask", assistantHandler.Handle)
 
 			// --- Daftar akun tunanetra asli (halaman "Tautkan Tunanetra") ---
 			protected.GET("/tunanetra/accounts", tunanetraHandler.ListAccounts)

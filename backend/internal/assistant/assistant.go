@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"alice-backend/internal/schedule"
 )
 
 type AskRequest struct {
@@ -21,6 +23,10 @@ type AskRequest struct {
 	Timezone              string   `json:"timezone"`
 	TimezoneOffsetMinutes int      `json:"timezoneOffsetMinutes"`
 	BatteryLevel          *int     `json:"batteryLevel"`
+
+	// UserID diisi oleh handler dari sesi login, bukan dari badan permintaan.
+	// Dipakai untuk mengambil jadwal milik pengguna yang sedang bertanya.
+	UserID string `json:"-"`
 }
 
 type Answer struct {
@@ -28,12 +34,23 @@ type Answer struct {
 	Intent string `json:"intent"`
 }
 
-type Handler struct {
-	client *http.Client
+// ScheduleReader adalah cara Handler membaca jadwal milik seorang pengguna.
+// Kontrak ini dipenuhi apa adanya oleh schedule.Repository. Dibuat sebagai
+// interface supaya pengujian tidak perlu database.
+type ScheduleReader interface {
+	ListSchedules(ctx context.Context, userID, tunanetraID string) ([]schedule.Schedule, error)
 }
 
-func NewHandler() *Handler {
-	return &Handler{client: &http.Client{Timeout: 8 * time.Second}}
+type Handler struct {
+	client    *http.Client
+	schedules ScheduleReader // boleh nil; fitur jadwal dimatikan
+}
+
+func NewHandler(schedules ScheduleReader) *Handler {
+	return &Handler{
+		client:    &http.Client{Timeout: 8 * time.Second},
+		schedules: schedules,
+	}
 }
 
 var (
@@ -65,6 +82,12 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 
 	loc := requestLocation(req)
 	now := time.Now().In(loc)
+
+	// Pertanyaan jadwal dicek lebih dulu daripada aturan waktu/tanggal relatif,
+	// supaya "jadwal saya besok" tidak dijawab sebagai info tanggal.
+	if answer, ok := h.scheduleAnswer(ctx, question, req.UserID, now); ok {
+		return answer, nil
+	}
 
 	if answer, ok := relativeTimeAnswer(question, now); ok {
 		return Answer{Answer: answer, Intent: "time_relative"}, nil
@@ -113,9 +136,9 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 	case hasAny(question, "ulangi", "katakan lagi", "tidak dengar", "tidak terdengar"):
 		return Answer{Answer: "Tentu. Silakan tanyakan kembali hal yang ingin Anda ketahui.", Intent: "repeat"}, nil
 	case hasAny(question, "bantuan", "bisa apa", "bisa membantu", "cara menggunakan"):
-		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca (termasuk beberapa hari ke depan), lokasi Anda, atau kondisi baterai perangkat Anda.", Intent: "help"}, nil
+		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca (termasuk beberapa hari ke depan), lokasi, baterai perangkat, dan jadwal Anda. Untuk jadwal, ucapkan misalnya: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya.", Intent: "help"}, nil
 	default:
-		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, atau baterai perangkat Anda.", Intent: "fallback"}, nil
+		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Saya bisa membantu soal waktu, tanggal, cuaca, lokasi, baterai, dan jadwal Anda. Untuk jadwal, coba ucapkan: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya. Ucapkan bantuan untuk keterangan lengkap.", Intent: "fallback"}, nil
 	}
 }
 
@@ -410,4 +433,256 @@ func hasAny(text string, phrases ...string) bool {
 		}
 	}
 	return false
+}
+
+// ---------------------------------------------------------------------
+// Jadwal
+// ---------------------------------------------------------------------
+
+// scheduleAnswer menangani pertanyaan seputar jadwal. Nilai balik kedua
+// false berarti pertanyaan ini bukan soal jadwal, sehingga pemanggil
+// meneruskannya ke aturan lain.
+//
+// Tiga bentuk pertanyaan yang dikenali:
+//   - "detail jadwal <nama>"   -> detail satu jadwal
+//   - "jadwal ... hari ini"    -> nama jadwal hari ini saja
+//   - sisanya (mis. "apa saja jadwal saya") -> nama semua jadwal
+func (h *Handler) scheduleAnswer(ctx context.Context, question, userID string, now time.Time) (Answer, bool) {
+	if !strings.Contains(question, "jadwal") {
+		return Answer{}, false
+	}
+
+	// Pertanyaan jelas soal jadwal, tetapi datanya belum bisa diambil.
+	if h.schedules == nil || userID == "" {
+		return Answer{Answer: "Maaf, ALICE belum bisa mengakses jadwal Anda saat ini. Coba lagi sebentar lagi ya.", Intent: "schedule"}, true
+	}
+
+	items, err := h.schedules.ListSchedules(ctx, userID, userID)
+	if err != nil {
+		return Answer{Answer: "Maaf, ALICE tidak dapat mengakses jadwal Anda saat ini.", Intent: "schedule"}, true
+	}
+
+	if strings.Contains(question, "detail") {
+		name := scheduleNameFromQuestion(question)
+		return Answer{Answer: detailScheduleAnswer(items, name), Intent: "schedule_detail"}, true
+	}
+
+	if hasAny(question, "hari ini", "sekarang", "hari ini apa") {
+		return Answer{Answer: todayScheduleAnswer(items, now), Intent: "schedule_today"}, true
+	}
+
+	return Answer{Answer: allScheduleAnswer(items), Intent: "schedule_all"}, true
+}
+
+// allScheduleAnswer menyebutkan NAMA semua jadwal saja.
+func allScheduleAnswer(items []schedule.Schedule) string {
+	if len(items) == 0 {
+		return "Anda belum memiliki jadwal."
+	}
+	return fmt.Sprintf("Anda memiliki %d jadwal: %s.", len(items), strings.Join(scheduleTitles(items), ", "))
+}
+
+// todayScheduleAnswer menyebutkan NAMA jadwal yang berlangsung hari ini saja.
+func todayScheduleAnswer(items []schedule.Schedule, now time.Time) string {
+	var names []string
+	for _, s := range items {
+		if scheduleOccursOn(s, now) {
+			names = append(names, s.Title)
+		}
+	}
+	if len(names) == 0 {
+		return "Hari ini Anda tidak memiliki jadwal."
+	}
+	return fmt.Sprintf("Hari ini Anda memiliki %d jadwal: %s.", len(names), strings.Join(names, ", "))
+}
+
+// detailScheduleAnswer menyebutkan detail satu jadwal yang dicari berdasarkan
+// namanya. Kalau tidak ada atau terlalu banyak yang cocok, ALICE menjelaskan.
+func detailScheduleAnswer(items []schedule.Schedule, name string) string {
+	if len(items) == 0 {
+		return "Anda belum memiliki jadwal."
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "Jadwal mana yang ingin Anda ketahui detailnya? Anda memiliki: " + strings.Join(scheduleTitles(items), ", ") + "."
+	}
+
+	matches := matchSchedules(items, name)
+	switch len(matches) {
+	case 0:
+		return fmt.Sprintf("Maaf, ALICE tidak menemukan jadwal bernama %s. Jadwal Anda: %s.", name, strings.Join(scheduleTitles(items), ", "))
+	case 1:
+		return describeSchedule(matches[0])
+	default:
+		return "Ada beberapa jadwal yang cocok: " + strings.Join(scheduleTitles(matches), ", ") + ". Sebutkan nama jadwalnya lebih lengkap ya."
+	}
+}
+
+func describeSchedule(s schedule.Schedule) string {
+	var b strings.Builder
+	b.WriteString("Jadwal ")
+	b.WriteString(s.Title)
+	if s.Time != "" {
+		b.WriteString(", pukul " + strings.Replace(s.Time, ":", ".", 1))
+	}
+	if desc := repeatDescription(s); desc != "" {
+		b.WriteString(", " + desc)
+	}
+	if s.ReminderMinutes > 0 {
+		b.WriteString(fmt.Sprintf(", pengingat %d menit sebelum jadwal dimulai", s.ReminderMinutes))
+	}
+	b.WriteString(".")
+	return b.String()
+}
+
+func repeatDescription(s schedule.Schedule) string {
+	switch s.RepeatType {
+	case schedule.RepeatDaily:
+		return "setiap hari"
+	case schedule.RepeatWeekly:
+		if s.Day != nil && strings.TrimSpace(*s.Day) != "" {
+			return "setiap hari " + strings.TrimSpace(*s.Day)
+		}
+		return "setiap minggu"
+	default:
+		if d, ok := parseDate(s.StartDate); ok {
+			return fmt.Sprintf("sekali saja pada %d %s %d", d.Day(), monthNames[d.Month()-1], d.Year())
+		}
+		return "sekali saja"
+	}
+}
+
+// scheduleOccursOn memeriksa apakah jadwal berlangsung pada tanggal tertentu.
+// Mengikuti aturan yang sama dengan halaman jadwal di aplikasi.
+func scheduleOccursOn(s schedule.Schedule, day time.Time) bool {
+	today := ymd(day)
+
+	start, hasStart := parseDate(s.StartDate)
+	if hasStart {
+		start = ymd(start)
+		if today.Before(start) {
+			return false
+		}
+	}
+
+	switch s.RepeatType {
+	case schedule.RepeatDaily:
+		return true
+	case schedule.RepeatWeekly:
+		if s.Day != nil && strings.TrimSpace(*s.Day) == dayNames[day.Weekday()] {
+			return true
+		}
+		if hasStart {
+			return start.Weekday() == day.Weekday()
+		}
+		return false
+	default: // Tidak berulang
+		return hasStart && today.Equal(start)
+	}
+}
+
+// matchSchedules mencocokkan nama ucapan ke judul jadwal: cocok persis dulu,
+// lalu sebagian, lalu berdasarkan kata.
+func matchSchedules(items []schedule.Schedule, name string) []schedule.Schedule {
+	n := normalize(name)
+	if n == "" {
+		return nil
+	}
+
+	var exact []schedule.Schedule
+	for _, s := range items {
+		if normalize(s.Title) == n {
+			exact = append(exact, s)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+
+	var partial []schedule.Schedule
+	for _, s := range items {
+		title := normalize(s.Title)
+		if title == "" {
+			continue
+		}
+		if strings.Contains(title, n) || strings.Contains(n, title) {
+			partial = append(partial, s)
+		}
+	}
+	if len(partial) > 0 {
+		return partial
+	}
+
+	tokens := strings.Fields(n)
+	var byWords []schedule.Schedule
+	for _, s := range items {
+		title := normalize(s.Title)
+		if title == "" {
+			continue
+		}
+		all := true
+		for _, t := range tokens {
+			if !strings.Contains(title, t) {
+				all = false
+				break
+			}
+		}
+		if all {
+			byWords = append(byWords, s)
+		}
+	}
+	return byWords
+}
+
+// scheduleNameFromQuestion mengambil nama jadwal setelah kata "jadwal",
+// membuang kata pengantar seperti "saya", "yang", dan "nama".
+func scheduleNameFromQuestion(question string) string {
+	idx := strings.Index(question, "jadwal")
+	if idx < 0 {
+		return ""
+	}
+	rest := strings.TrimSpace(question[idx+len("jadwal"):])
+
+	fillers := []string{"saya", "aku", "ku", "yang", "untuk", "adalah", "nama", "namanya", "dari", "itu", "ini", "jadwal"}
+	for changed := true; changed; {
+		changed = false
+		for _, f := range fillers {
+			if rest == f {
+				rest = ""
+				changed = true
+				break
+			}
+			if strings.HasPrefix(rest, f+" ") {
+				rest = strings.TrimSpace(rest[len(f)+1:])
+				changed = true
+				break
+			}
+		}
+	}
+	return strings.TrimSpace(rest)
+}
+
+func scheduleTitles(items []schedule.Schedule) []string {
+	names := make([]string, 0, len(items))
+	for _, s := range items {
+		names = append(names, s.Title)
+	}
+	return names
+}
+
+func parseDate(iso *string) (time.Time, bool) {
+	if iso == nil || strings.TrimSpace(*iso) == "" {
+		return time.Time{}, false
+	}
+	d, err := time.Parse("2006-01-02", strings.TrimSpace(*iso))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return d, true
+}
+
+// ymd memotong waktu menjadi tanggal saja (tengah malam UTC) supaya dua
+// tanggal bisa dibandingkan tanpa terpengaruh zona waktu.
+func ymd(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

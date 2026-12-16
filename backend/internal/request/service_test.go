@@ -23,6 +23,9 @@ type fakeRepo struct {
 	respondAccept *bool
 	respondErr    error
 
+	respondNotifyInfo    *request.RespondNotifyInfo
+	respondNotifyInfoErr error
+
 	createdFor     string
 	createdAgainst string
 	createResult   *request.Request
@@ -56,6 +59,13 @@ func (f *fakeRepo) Respond(ctx context.Context, requestID, tunanetraID string, a
 	f.respondedBy = tunanetraID
 	f.respondAccept = &accept
 	return f.respondErr
+}
+
+func (f *fakeRepo) RespondNotifyInfo(ctx context.Context, requestID string) (*request.RespondNotifyInfo, error) {
+	if f.respondNotifyInfo != nil {
+		return f.respondNotifyInfo, f.respondNotifyInfoErr
+	}
+	return &request.RespondNotifyInfo{CompanionID: "pend-1", TunanetraName: "Rani"}, f.respondNotifyInfoErr
 }
 
 // ListIncoming dengan repository kosong harus mengembalikan slice kosong
@@ -276,5 +286,90 @@ func TestCreateSkipsNotifyWhenNotifierNil(t *testing.T) {
 	}
 	if repo.createdAgainst != "tn-1" {
 		t.Fatalf("create tidak diteruskan, dapat %q", repo.createdAgainst)
+	}
+}
+
+// ---------------------------------------------------------------------
+//  Notifikasi saat pengajuan tautan dijawab (tunanetra -> pendamping)
+// ---------------------------------------------------------------------
+
+func TestRespondNotifiesCompanionAccepted(t *testing.T) {
+	repo := &fakeRepo{respondNotifyInfo: &request.RespondNotifyInfo{
+		CompanionID:   "pend-1",
+		TunanetraName: "Rani",
+	}}
+	notifier := &fakeNotifier{ch: make(chan notifyCall, 1)}
+	svc := request.NewService(repo, nil, notifier)
+
+	if err := svc.Respond(context.Background(), "tn-1", "req-9", true); err != nil {
+		t.Fatalf("Respond error: %v", err)
+	}
+
+	select {
+	case call := <-notifier.ch:
+		if call.userID != "pend-1" {
+			t.Fatalf("notifikasi ke %q, harusnya pend-1", call.userID)
+		}
+		if call.data["type"] != "connection_response" {
+			t.Fatalf("type notifikasi salah: %q", call.data["type"])
+		}
+		if call.data["status"] != request.StatusTerhubung {
+			t.Fatalf("status salah: %q", call.data["status"])
+		}
+		if call.data["request_id"] != "req-9" {
+			t.Fatalf("request_id salah: %q", call.data["request_id"])
+		}
+		if !strings.Contains(call.body, "Rani") || !strings.Contains(call.body, "menerima") {
+			t.Fatalf("body tidak sesuai: %q", call.body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("notifikasi tidak dikirim")
+	}
+}
+
+func TestRespondNotifiesCompanionRejected(t *testing.T) {
+	repo := &fakeRepo{respondNotifyInfo: &request.RespondNotifyInfo{
+		CompanionID:   "pend-1",
+		TunanetraName: "Rani",
+	}}
+	notifier := &fakeNotifier{ch: make(chan notifyCall, 1)}
+	svc := request.NewService(repo, nil, notifier)
+
+	if err := svc.Respond(context.Background(), "tn-1", "req-9", false); err != nil {
+		t.Fatalf("Respond error: %v", err)
+	}
+
+	select {
+	case call := <-notifier.ch:
+		if call.data["status"] != request.StatusDitolak {
+			t.Fatalf("status salah: %q", call.data["status"])
+		}
+		if !strings.Contains(call.body, "menolak") {
+			t.Fatalf("body tidak sesuai: %q", call.body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("notifikasi tidak dikirim")
+	}
+}
+
+func TestRespondSucceedsWhenNotifyFails(t *testing.T) {
+	repo := &fakeRepo{}
+	notifier := &fakeNotifier{ch: make(chan notifyCall, 1), err: errors.New("fcm mati")}
+	svc := request.NewService(repo, nil, notifier)
+
+	if err := svc.Respond(context.Background(), "tn-1", "req-9", true); err != nil {
+		t.Fatalf("Respond harus tetap sukses walau notifikasi gagal, dapat %v", err)
+	}
+}
+
+func TestRespondSkipsNotifyWhenNotifierNil(t *testing.T) {
+	repo := &fakeRepo{}
+	svc := request.NewService(repo, nil, nil)
+
+	if err := svc.Respond(context.Background(), "tn-1", "req-9", true); err != nil {
+		t.Fatalf("Respond error: %v", err)
+	}
+	if repo.respondedID != "req-9" {
+		t.Fatalf("respond tidak diteruskan, dapat %q", repo.respondedID)
 	}
 }
