@@ -45,6 +45,9 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   bool _greeted = false;
   bool _disposed = false;
   bool _wakeActive = false;
+  bool _wokeByVoice = false;
+  String _userName = '';
+  bool _lastSessionWasWake = false;
   bool _listeningWake = false;
   bool _startingListen = false;
   bool _awaitingLogoutConfirmation = false;
@@ -128,22 +131,22 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Lama diam sebelum ucapan dianggap selesai. Dulu 6 detik, sehingga
   /// jawaban baru diproses lama setelah pengguna berhenti bicara.
   /// Naikkan sedikit (mis. 4 detik) kalau ucapan sering terpotong.
-  static const Duration _commandPauseFor = Duration(seconds: 2);
+  static const Duration _commandPauseFor = Duration(seconds: 4);
 
   /// Jika tidak ada kata baru selama ini setelah pengguna mulai bicara,
   /// ucapan dianggap selesai dan mikrofon dimatikan sendiri (tidak menunggu
   /// recognizer Android yang kadang lama menutup sesi). Naikkan (mis. 2
   /// detik) kalau kalimat sering terpotong saat pengguna berhenti sejenak.
-  static const Duration _endOfSpeechSilence = Duration(milliseconds: 700);
+  static const Duration _endOfSpeechSilence = Duration(milliseconds: 1500);
 
   /// Jeda singkat agar mikrofon benar-benar lepas sebelum dipakai lagi.
   /// Dulu 800 ms. Kalau muncul error "busy" atau mikrofon gagal menyala,
   /// naikkan lagi ke 500 ms.
   static const Duration _micSettleDelay = Duration(milliseconds: 300);
 
-  static const Duration _commandHardTimeout = Duration(seconds: 5);
+  static const Duration _commandHardTimeout = Duration(seconds: 15);
   static const Duration _wakeHardTimeout = Duration(seconds: 20);
-  static const bool _wakeEnabled = false;
+  static const bool _wakeEnabled = true;
 
   /// Jeda setelah TTS selesai sebelum mikrofon dinyalakan di dialog
   /// permintaan. Dulu 600 ms.
@@ -165,7 +168,27 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Selang antar-pemeriksaan permintaan tautan masuk.
   static const Duration _requestPollInterval = Duration(seconds: 5);
 
-  static final RegExp _wakePattern = RegExp(r'\b(hi|hai|hei)\s+alice\b');
+   /// Kata pembuka yang boleh mendahului nama. Tambahkan kata baru di sini.
+  static const List<String> _wakePrefixes = [
+    'hi', 'hai', 'hei', 'hey', 'hay',
+    'halo', 'hello',
+    'oke', 'ok', 'okay',
+    'permisi', 'tolong',
+  ];
+
+  /// Cara pengenal suara menuliskan nama "Alice". Tambahkan kalau ada
+  /// tulisan lain yang muncul di log (`Speech recognized: "..."`).
+  static const List<String> _wakeNames = [
+    'alice', 'alise', 'alis', 'elis', 'elise', 'ellis', 'alicia',
+  ];
+
+  static final RegExp _wakePattern = RegExp(
+    '\\b(${_wakePrefixes.join('|')})\\s+(${_wakeNames.join('|')})\\b',
+  );
+
+  static final RegExp _bareNamePattern =
+      RegExp(r'^(alice|alise|elis|elise|ellis|alicia)\b');
+
   static final RegExp _nonWord = RegExp(r'[^a-z0-9\s]');
   static final RegExp _spaces = RegExp(r'\s+');
 
@@ -249,6 +272,7 @@ Future<void> _repeatActivePopup() async {
   void initState() {
     super.initState();
     DeviceReporter.start();
+    _loadUserName();
     WidgetsBinding.instance.addObserver(this);
     TtsService.instance.speaking.addListener(_onSpeakingChanged);
     _initSpeech();
@@ -309,7 +333,7 @@ Future<void> _repeatActivePopup() async {
           debugPrint('Speech error: ${error.errorMsg}');
           _touchAudio();
           _endOfSpeechTimer?.cancel();
-          final fromWake = _listeningWake;
+          final fromWake = _lastSessionWasWake;
           _listeningWake = false;
           if (mounted && listening) setState(() => listening = false);
           if (fromWake) {
@@ -489,7 +513,7 @@ Future<void> _repeatActivePopup() async {
   /// timer diulang. Begitu tidak ada kata baru selama [_endOfSpeechSilence],
   /// mikrofon dihentikan dan hasil dikirim, tanpa menunggu recognizer
   /// menutup sesi sendiri.
-  void _armEndOfSpeechTimer(String words, bool isFinal) {
+    void _armEndOfSpeechTimer(String words, bool isFinal) {
     _endOfSpeechTimer?.cancel();
     if (isFinal || words.trim().isEmpty) return;
     _endOfSpeechTimer = Timer(_endOfSpeechSilence, () {
@@ -497,6 +521,13 @@ Future<void> _repeatActivePopup() async {
       debugPrint('Speech: tidak ada kata baru, hentikan mendengar');
       if (mounted && listening) setState(() => listening = false);
       _speech.stop();
+
+      // Recognizer di sebagian HP tidak mengirim hasil final setelah stop().
+      // Pakai kalimat sementara terakhir sebagai pertanyaan, supaya tidak hilang.
+      // Dialog permintaan tautan punya jalurnya sendiri (_onRequestSpeech).
+      if (_requestStage == _RequestStage.idle) {
+        _handleFinal(words);
+      }
     });
   }
 
@@ -537,16 +568,25 @@ Future<void> _repeatActivePopup() async {
       );
       return;
     }
-    if (_speech.isListening) {
-      debugPrint('Speech beginListen($wake): still listening, retrying later');
-      _scheduleListenRetry(wake: wake);
-      return;
+        if (_speech.isListening) {
+      if (_listeningWake && !wake) {
+        // Pengguna menekan tombol mic saat sesi "wake" masih berjalan:
+        // hentikan sesi wake supaya sesi perintah bisa langsung mulai.
+        debugPrint('Speech beginListen(false): menghentikan sesi wake');
+        await _speech.cancel();
+        _listeningWake = false;
+      } else {
+        debugPrint('Speech beginListen($wake): still listening, retrying later');
+        _scheduleListenRetry(wake: wake);
+        return;
+      }
     }
     _startingListen = true;
     try {
       // Tampilan langsung berubah (mikrofon merah + satu getaran) begitu
       // tombol ditekan, tanpa menunggu mikrofon siap. Bunyi klik menyusul
       // saat mikrofon benar-benar aktif (lihat status 'listening').
+      _lastSessionWasWake = wake; 
       _listeningWake = wake;
       if (!wake && mounted) {
         setState(() => listening = true);
@@ -578,7 +618,7 @@ Future<void> _repeatActivePopup() async {
             'final=${result.finalResult}',
           );
           if (wake) {
-            _maybeWake(result.recognizedWords);
+            _maybeWake(result.recognizedWords, result.finalResult);
             return;
           }
 
@@ -675,7 +715,7 @@ Future<void> _repeatActivePopup() async {
   }
 
   void _scheduleWakeRestart({
-    Duration delay = const Duration(milliseconds: 1500),
+    Duration delay = const Duration(milliseconds: 500),
   }) {
     if (_disposed ||
         !_wakeEnabled ||
@@ -721,6 +761,12 @@ Future<void> _repeatActivePopup() async {
       await _repeatUnclearAnswer();
       return;
     }
+   if (_wokeByVoice) {
+      _wokeByVoice = false;
+      HapticFeedback.lightImpact();
+      _resumeWake();
+      return;
+    }
     if (mounted) setState(() => _lastResponseUnrecognized = true);
     if (_noMatchRetries < _maxNoMatchRetries) {
       _noMatchRetries++;
@@ -735,27 +781,52 @@ Future<void> _repeatActivePopup() async {
     await _speak(
       'Saya belum mendengar ucapan Anda. Silakan tekan tombol mikrofon lalu ucapkan pertanyaan Anda.',
       then: _resumeWake,
-    );
+    );  
   }
 
-  void _maybeWake(String text) {
-    if (!_wakeActive || _disposed) return;
-    final normalized = _normalize(text);
-    final match = _wakePattern.firstMatch(normalized);
-    if (match == null) return;
+  Future<void> _loadUserName() async {     
+    final prefs = await SharedPreferences.getInstance();
+    _userName = (prefs.getString('user_name') ?? '').trim();
+  }
 
-    _wakeActive = false;
-    _listeningWake = false;
-    _speech.cancel();
-    HapticFeedback.heavyImpact();
-
-    final command = normalized.substring(match.end).trim();
-    if (command.isNotEmpty) {
-      _handleFinal(command);
-      return;
+  /// Sapaan memakai nama depan saja ...
+ String _wakeGreeting() {
+    final first = _userName.split(RegExp(r'\s+')).first;
+    if (first.isEmpty || first.contains('@')) {
+      return 'Iya, ada yang bisa saya bantu?';
     }
-    if (mounted) setState(() => listening = true);
-    _speak('Ya, ada yang bisa saya bantu?', then: _listenForCommand);
+    return 'Iya $first, ada yang bisa saya bantu?';
+  }
+
+  void _maybeWake(String text, bool isFinal) {
+
+  if (!_wakeActive || _disposed) return;
+  final normalized = _normalize(text);
+
+  if (normalized.split(' ').length > 5) return;
+  final match = _wakePattern.firstMatch(normalized) ??
+      _bareNamePattern.firstMatch(normalized);
+  if (match == null) return;
+
+  // Ada perintah di belakang "Hi Alice" tapi ucapan belum selesai:
+  // tunggu hasil final supaya perintahnya tidak terpotong.
+  final command = normalized.substring(match.end).trim();
+  if (command.isNotEmpty && !isFinal) return;
+
+  debugPrint('Wake word terdeteksi: "$normalized"');
+  _wakeActive = false;
+  _listeningWake = false;
+  _speech.cancel();
+  HapticFeedback.heavyImpact();
+
+  if (command.isNotEmpty) {
+    _handleFinal(command);
+    return;
+  }
+
+  if (mounted) setState(() => listening = true);
+  _wokeByVoice = true;
+  _speak(_wakeGreeting(), then: _listenForCommand);
   }
 
   Future<void> _toggle() async {
@@ -785,6 +856,7 @@ Future<void> _repeatActivePopup() async {
         return;
       }
     }
+    _wokeByVoice = false;
     _wakeActive = true;
     _noMatchRetries = 0;
     _wakeRestartTimer?.cancel();
@@ -807,12 +879,14 @@ Future<void> _repeatActivePopup() async {
 
   Future<void> _handleFinal(String raw) async {
     final text = raw.trim();
+    debugPrint('Final diterima: "$raw"');
     if (text.isEmpty || _disposed || _loggingOut) return;
     if (_isDuplicateFinal(text)) {
       debugPrint('Speech final ganda diabaikan: "$text"');
       return;
     }
 
+    _wokeByVoice = false;
     _noMatchRetries = 0;
     _wakeActive = false;
     _listeningWake = false;
@@ -986,7 +1060,11 @@ Future<void> _repeatActivePopup() async {
 
   Future<void> _submitQuestion(String question) async {
     final text = question.trim();
-    if (text.isEmpty || processing) return;
+    if (text.isEmpty || processing) {
+      debugPrint('Pertanyaan diabaikan (kosong=${text.isEmpty}, processing=$processing)');
+      return;
+    }
+    debugPrint('Kirim ke server: "$text"');
 
     _wakeActive = false;
     _wakeRestartTimer?.cancel();
@@ -1001,9 +1079,11 @@ Future<void> _repeatActivePopup() async {
     var unrecognized = false;
     try {
       final reply = await AssistantService.ask(text);
+      debugPrint('Jawaban server: "${reply.answer}" intent=${reply.intent}');
       answer = reply.answer;
       unrecognized = reply.intent == 'fallback' || reply.intent == 'unknown';
     } catch (error) {
+      debugPrint('AssistantService error: $error');
       answer = _friendlyError(error);
     }
 
@@ -1023,6 +1103,7 @@ Future<void> _repeatActivePopup() async {
         }
       });
     }
+    debugPrint('Mengucapkan jawaban');
     await _speak(answer, then: _resumeWake);
   }
 
