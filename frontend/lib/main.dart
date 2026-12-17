@@ -7,6 +7,7 @@ import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'core/api_config.dart';
 import 'core/colors.dart';
 import 'core/notification_service.dart';
+import 'features/alarm/alarm_jadwal.dart';
 import 'features/auth/splash_page.dart';
 import 'features/pendamping/beranda/beranda_page.dart';
 import 'features/pendamping/jadwal/jadwal_page.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
 
   // Kegagalan di sini tidak menghentikan aplikasi: lihat NotificationService.
   await NotificationService.init();
+  AlarmJadwal.init();
 
   // Facebook SDK berbasis JavaScript/WebView perlu diinisialisasi lebih
   // dulu pada web dan desktop. Android/iOS memakai SDK native.
@@ -53,6 +55,7 @@ class AliceApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
       title: 'ALICE',
       theme: ThemeData(
