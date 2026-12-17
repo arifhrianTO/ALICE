@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../core/schedule_service.dart';
+import '../alarm/alarm_jadwal.dart';
 
 import '../../core/api_config.dart';
 import '../../core/colors.dart';
@@ -99,23 +100,6 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Teks peringatan cuaca terakhir, dipakai untuk perintah "bacakan ulang".
   String? _lastWeatherAlertText;
   DateTime _lastWeatherAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  /// Kondisi yang sedang belum aktif. Dipakai untuk banner status di atas
-  /// daftar percakapan.
-  List<ReadinessIssue> _readinessIssues = const [];
-
-  /// Pesan kesiapan yang tertunda karena TTS atau dialog permintaan sedang
-  /// berjalan.
-  String? _pendingReadinessMessage;
-
-  /// Pemberitahuan hanya diberikan sekali, yaitu pada pemeriksaan pertama
-  /// setelah aplikasi dibuka. Pemeriksaan berikutnya hanya memperbarui banner
-  /// tanpa suara, termasuk saat ada yang diaktifkan atau dimatikan.
-  bool _readinessCheckedOnce = false;
-  bool _readinessInFlight = false;
-
-  /// Mencegah peringatan cuaca dan pengingat kesiapan berbicara bersamaan.
-  bool _announcingSystemMessage = false;
 
   // --- Pemantauan permintaan tautan masuk dari pendamping ---
   Timer? _requestPollTimer;
@@ -321,6 +305,7 @@ Future<void> _repeatActivePopup() async {
     });
     _startRequestPolling();
     _listenToPushNotifications();
+    AlarmJadwal.aktif.addListener(_onAlarm);
   }
 
   /// Berlangganan notifikasi push pengajuan tautan.
@@ -339,8 +324,11 @@ Future<void> _repeatActivePopup() async {
     if (pending != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_disposed) return;
-        if (pending['type'] == 'weather_alert') {
+       final type = pending['type'];
+        if (type == 'weather_alert') {
           _handleWeatherAlert(pending);
+        } else if (type == 'schedule_reminder') {
+          _handleScheduleReminder(pending);
         } else {
           _checkIncomingRequest();
         }
@@ -351,10 +339,14 @@ Future<void> _repeatActivePopup() async {
   /// Menanggapi notifikasi push. Pemeriksaan server menjadi sumber data
   /// utama, sehingga payload cukup menjadi pemicu untuk memuat ulang daftar
   /// permintaan tautan maupun permintaan jadwal.
-  void _onPushMessage(Map<String, String> data) {
+    void _onPushMessage(Map<String, String> data) {
     if (_disposed || _loggingOut) return;
     if (data['type'] == 'weather_alert') {
       _handleWeatherAlert(data);
+      return;
+    }
+    if (data['type'] == 'schedule_reminder') {
+      _handleScheduleReminder(data);
       return;
     }
     _checkIncomingRequest();
@@ -434,116 +426,6 @@ Future<void> _repeatActivePopup() async {
 
     _pendingWeatherAlert = null;
     unawaited(_announceWeatherAlert(message));
-  }
-
-  /// Memeriksa kesiapan fitur cuaca dan menyimpan hasilnya untuk banner.
-  ///
-  /// ALICE hanya memberi tahu pada pemeriksaan pertama setelah aplikasi
-  /// dibuka. Saat aplikasi kembali ke depan, perubahan status (misalnya ada
-  /// yang diaktifkan atau dimatikan) hanya memperbarui banner tanpa suara.
-  Future<void> _checkReadiness() async {
-    if (_disposed || _loggingOut || _readinessInFlight) return;
-    if (DeviceReporter.isRequestingLocationPermission) {
-      _scheduleReadinessRetry();
-      return;
-    }
-    _readinessInFlight = true;
-
-    try {
-      final issues = await WeatherReadinessService.check();
-      if (_disposed || _loggingOut) return;
-
-      // Dialog izin lokasi bisa terbuka saat pemeriksaan berjalan. Jangan
-      // menganggap izin ditolak sebelum pengguna menjawab.
-      if (DeviceReporter.isRequestingLocationPermission) {
-        _scheduleReadinessRetry();
-        return;
-      }
-
-      final firstCheck = !_readinessCheckedOnce;
-      _readinessCheckedOnce = true;
-
-      if (mounted) setState(() => _readinessIssues = issues);
-
-      if (firstCheck) {
-        // Pembukaan aplikasi: beri tahu semua yang belum aktif sekaligus.
-        // Setelah ini ALICE tidak lagi mengumumkan perubahan status.
-        final message = WeatherReadinessService.messageFor(issues);
-        if (message != null && message.trim().isNotEmpty) {
-          _queueReadinessMessage(message);
-        }
-      } else if (_pendingReadinessMessage != null) {
-        // Pengingat awal mungkin belum sempat dibacakan. Samakan isinya
-        // dengan kondisi terbaru, atau buang kalau semua sudah aktif.
-        _pendingReadinessMessage = issues.isEmpty
-            ? null
-            : WeatherReadinessService.messageFor(issues);
-      }
-    } catch (e) {
-      debugPrint('[kesiapan] pemeriksaan gagal: $e');
-    } finally {
-      _readinessInFlight = false;
-    }
-  }
-
-  void _scheduleReadinessRetry() {
-    Future<void>.delayed(const Duration(milliseconds: 1200), () {
-      if (_disposed || _loggingOut) return;
-      unawaited(_checkReadiness());
-    });
-  }
-
-  void _queueReadinessMessage(String message) {
-    if (_disposed || _loggingOut) return;
-    if (_requestStage != _RequestStage.idle ||
-        TtsService.instance.isSpeaking ||
-        _announcingSystemMessage ||
-        processing) {
-      _pendingReadinessMessage = message;
-      debugPrint('[kesiapan] pengingat ditunda sampai aktivitas selesai');
-      return;
-    }
-    unawaited(_announceReadiness(message));
-  }
-
-  Future<void> _announceReadiness(String message) async {
-    if (_disposed || _loggingOut) return;
-    _announcingSystemMessage = true;
-
-    try {
-      if (mounted) {
-        setState(() {
-          _conversations.insert(0, _Conversation.alert(message));
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_scrollController.hasClients) {
-            _scrollController.animateTo(
-              0,
-              duration: const Duration(milliseconds: 250),
-              curve: Curves.easeOut,
-            );
-          }
-        });
-      }
-
-      HapticFeedback.mediumImpact();
-      await _speak(message, then: _resumeWake);
-    } finally {
-      _announcingSystemMessage = false;
-      _maybeAnnouncePendingWeather();
-      _maybeAnnouncePendingReadiness();
-    }
-  }
-
-  void _maybeAnnouncePendingReadiness() {
-    if (_disposed || _loggingOut) return;
-    final message = _pendingReadinessMessage;
-    if (message == null) return;
-    if (_requestStage != _RequestStage.idle) return;
-    if (TtsService.instance.isSpeaking || _announcingSystemMessage) return;
-
-    _pendingReadinessMessage = null;
-    unawaited(_announceReadiness(message));
   }
 
   Future<void> _greet() async {
@@ -698,7 +580,6 @@ Future<void> _repeatActivePopup() async {
     // Setelah semua ucapan selesai, bacakan pesan sistem yang sempat
     // ditunda karena dialog permintaan atau ucapan lain sedang berjalan.
     _maybeAnnouncePendingWeather();
-    _maybeAnnouncePendingReadiness();
   }
 
   /// Getaran singkat selama pengguna berbicara.
@@ -802,6 +683,7 @@ Future<void> _repeatActivePopup() async {
 
   Future<void> _beginListen({required bool wake}) async {
     if (!_speechAvailable ||
+        AlarmJadwal.aktif.value ||
         _startingListen ||
         _disposed ||
         _loggingOut ||
@@ -988,6 +870,7 @@ Future<void> _repeatActivePopup() async {
     _listeningWake = false;
     if (_wakeEnabled) _scheduleWakeRestart();
     _maybeAnnouncePendingWeather();
+    _maybeAnnouncePendingReminder();
   }
 
   void _listenForCommand() {
@@ -1380,6 +1263,7 @@ Future<void> _repeatActivePopup() async {
   @override
   void dispose() {
     _disposed = true;
+    AlarmJadwal.aktif.removeListener(_onAlarm);
     WidgetsBinding.instance.removeObserver(this);
     _requestPollTimer?.cancel();
     _requestRepromptTimer?.cancel();
@@ -1434,6 +1318,7 @@ Future<void> _repeatActivePopup() async {
       return;
     }
     if (_requestStage != _RequestStage.idle) return;
+        if (AlarmJadwal.aktif.value) return;
     _requestCheckInFlight = true;
     try {
       final linkRequests = await IncomingRequestService.fetchIncoming();

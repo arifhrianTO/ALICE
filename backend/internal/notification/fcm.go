@@ -9,6 +9,13 @@ import (
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
 )
+// Kanal notifikasi dan suara khusus pengingat jadwal. Kanalnya dibuat di
+// sisi Android (MainActivity.kt) dan berkas suaranya ada di
+// android/app/src/main/res/raw/reminder_sound.mp3.
+const (
+	reminderChannelID = "schedule_reminder"
+	reminderSound     = "reminder_sound"
+)
 
 // Sender adalah kontrak pengirim push notification.
 //
@@ -56,6 +63,13 @@ func NewFCMSender(ctx context.Context, credentialsFile string) (Sender, error) {
 // pendamping tunanetra, keterlambatan beberapa menit bisa berarti
 // kehilangan momen penting.
 func (s *fcmSender) Send(ctx context.Context, token, title, body string, data map[string]string) error {
+	 // Semua notifikasi memakai kanal dan suara yang sama.
+	androidNotification := &messaging.AndroidNotification{
+		ChannelID: reminderChannelID,
+		Sound:     reminderSound,
+	}
+
+
 	msg := &messaging.Message{
 		Token: token,
 		Notification: &messaging.Notification{
@@ -64,10 +78,8 @@ func (s *fcmSender) Send(ctx context.Context, token, title, body string, data ma
 		},
 		Data: data,
 		Android: &messaging.AndroidConfig{
-			Priority: "high",
-			Notification: &messaging.AndroidNotification{
-				Sound: "default",
-			},
+			Priority:     "high",
+			Notification: androidNotification,
 		},
 		APNS: &messaging.APNSConfig{
 			Payload: &messaging.APNSPayload{
@@ -77,9 +89,9 @@ func (s *fcmSender) Send(ctx context.Context, token, title, body string, data ma
 	}
 
 	if _, err := s.client.Send(ctx, msg); err != nil {
-		return fmt.Errorf("kirim FCM: %w", err)
-	}
-	return nil
+    return fmt.Errorf("kirim FCM: %w", err)
+}
+return nil
 }
 
 // IsUnregistered menjawab apakah error berarti token sudah mati.

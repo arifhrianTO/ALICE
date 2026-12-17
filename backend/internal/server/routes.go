@@ -169,6 +169,10 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 		notificationService,
 	)
 	go weather.NewWorker(weatherService).Run(context.Background())
+	go schedule.NewReminder(
+		schedule.NewReminderStore(db),
+		notificationService,
+	).Run(context.Background())
 
 	// ---------------------------------------------------------------
 	// Pendaftaran endpoint

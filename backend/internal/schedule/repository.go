@@ -534,3 +534,40 @@ func (r *postgresRepository) NotifyInfo(ctx context.Context, requestID string) (
 	}
 	return &in, nil
 }
+
+
+// NewReminderStore membuat akses data untuk pengecek pengingat.
+func NewReminderStore(pool *pgxpool.Pool) ReminderStore {
+	return &postgresRepository{pool: pool}
+}
+
+// ListAllSchedules: semua jadwal yang berlaku dari semua tunanetra.
+func (r *postgresRepository) ListAllSchedules(ctx context.Context) ([]Schedule, error) {
+	const query = `
+		SELECT s.schedule_id::text, s.visually_impaired_id::text, s.title,
+		       s.repeat_type::text, to_char(s.time, 'HH24:MI'), s.day::text,
+		       to_char(s.start_date, 'YYYY-MM-DD'), s.reminder_minutes::int
+		FROM public.schedule s`
+
+	rows, err := r.pool.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("ambil semua jadwal: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]Schedule, 0)
+	for rows.Next() {
+		var s Schedule
+		if err := rows.Scan(
+			&s.ID, &s.TunanetraID, &s.Title, &s.RepeatType, &s.Time, &s.Day,
+			&s.StartDate, &s.ReminderMinutes,
+		); err != nil {
+			return nil, fmt.Errorf("baca jadwal: %w", err)
+		}
+		items = append(items, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("baca jadwal: %w", err)
+	}
+	return items, nil
+}

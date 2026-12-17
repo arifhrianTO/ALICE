@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+
 /// Bungkus widget dengan [NoSpeak] kalau teks di dalamnya TIDAK ingin
 /// ikut dibacakan oleh [TtsService.speakPage] (contoh: teks tombol, logo).
 class NoSpeak extends StatelessWidget {
