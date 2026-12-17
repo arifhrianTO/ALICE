@@ -36,6 +36,12 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
+        <!-- Semua notifikasi FCM ALICE memakai satu channel. Channel ini
+             dibuat di MainActivity supaya namanya jelas di pengaturan HP. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="alice_notifications" />
+
         <meta-data
             android:name="com.facebook.sdk.ApplicationId"
             android:value="@string/facebook_app_id"/>

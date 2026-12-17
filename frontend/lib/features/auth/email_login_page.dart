@@ -201,7 +201,7 @@ class _EmailLoginPageState extends State<EmailLoginPage> {
       }
     } catch (e) {
       setState(() =>
-          error = 'Gagal menghubungi server. Pastikan backend sedang berjalan.');
+          error = 'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
     } finally {
       if (mounted) setState(() => loading = false);
     }

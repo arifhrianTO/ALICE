@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
@@ -19,6 +20,25 @@ class AssistantReply {
 class AssistantService {
   static const Duration _locationCacheDuration = Duration(minutes: 2);
 
+  /// Pertanyaan cuaca dan lokasi membutuhkan lokasi perangkat sekaligus
+  /// jaringan internet. Kalau salah satunya bermasalah, jangan menebak mana
+  /// yang mati: minta pengguna memastikan keduanya aktif.
+  static const _locationAndNetworkPrerequisite =
+      'Pastikan lokasi dan jaringan internet aktif, lalu coba lagi.';
+
+  static const _networkPrerequisite =
+      'Pastikan jaringan internet aktif, lalu coba lagi.';
+
+  static String _locationDependentFailure(String question) {
+    final subject = _isWeatherQuestion(question)
+        ? 'Cuaca tidak bisa dicek.'
+        : 'Lokasi tidak bisa dibaca.';
+    return '$subject $_locationAndNetworkPrerequisite';
+  }
+
+  static String _networkFailure() =>
+      'Informasi tidak bisa diambil. $_networkPrerequisite';
+
   static final geo.Geocoding _geocoder = geo.Geocoding();
 
   static Position? _cachedPosition;
@@ -29,14 +49,21 @@ class AssistantService {
     double? latitude;
     double? longitude;
     String? locationName;
-    if (_needsLocation(question)) {
+    final needsLocation = _needsLocation(question);
+    if (needsLocation) {
       try {
         final resolved = await _resolveLocation();
         latitude = resolved.position.latitude;
         longitude = resolved.position.longitude;
         locationName = resolved.name;
-      } catch (_) {
-        // The backend returns an accessible explanation when no location is available.
+      } catch (e) {
+        debugPrint('Lokasi tidak tersedia: $e');
+        // Cuaca/lokasi butuh lokasi dan internet sekaligus. Jangan membuat
+        // pengguna menebak mana yang belum aktif.
+        return AssistantReply(
+          answer: _locationDependentFailure(question),
+          intent: 'location_unavailable',
+        );
       }
     }
 
@@ -52,27 +79,49 @@ class AssistantService {
     final now = DateTime.now();
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('session_token') ?? '';
-    final response = await http
-        .post(
-          Uri.parse('${ApiConfig.baseUrl}/api/assistant/ask'),
-          headers: {
-            'Content-Type': 'application/json',
-            // Endpoint ALICE butuh login: token dipakai server untuk
-            // mengetahui jadwal milik siapa yang harus dibacakan.
-            if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-          },
-          body: jsonEncode({
-            'question': question,
-            'latitude': ?latitude,
-            'longitude': ?longitude,
-            'locationName': ?locationName,
-            'timezoneOffsetMinutes': now.timeZoneOffset.inMinutes,
-            'batteryLevel': ?batteryLevel,
-          }),
-        )
-        .timeout(const Duration(seconds: 15));
+    http.Response response;
+    try {
+      response = await http
+          .post(
+            Uri.parse('${ApiConfig.baseUrl}/api/assistant/ask'),
+            headers: {
+              'Content-Type': 'application/json',
+              // Endpoint ALICE butuh login: token dipakai server untuk
+              // mengetahui jadwal milik siapa yang harus dibacakan.
+              if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'question': question,
+              'latitude': ?latitude,
+              'longitude': ?longitude,
+              'locationName': ?locationName,
+              'timezoneOffsetMinutes': now.timeZoneOffset.inMinutes,
+              'batteryLevel': ?batteryLevel,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+    } catch (e) {
+      debugPrint('Permintaan ke ALICE gagal: $e');
+      return AssistantReply(
+        answer: needsLocation
+            ? _locationDependentFailure(question)
+            : _networkFailure(),
+        intent: 'offline',
+      );
+    }
 
-    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('Balasan ALICE tidak valid: $e');
+      return AssistantReply(
+        answer: needsLocation
+            ? _locationDependentFailure(question)
+            : _networkFailure(),
+        intent: 'offline',
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
         body['message'] as String? ?? 'Pertanyaan gagal diproses.',

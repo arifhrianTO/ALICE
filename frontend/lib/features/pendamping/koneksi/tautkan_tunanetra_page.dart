@@ -79,7 +79,7 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Gagal menghubungi server. Coba lagi.';
+        _error = 'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.';
         _loading = false;
       });
     }
@@ -118,7 +118,7 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
       showTautkanSnack(context, e.message);
     } catch (_) {
       if (!mounted) return;
-      showTautkanSnack(context, 'Gagal menghubungi server. Coba lagi.');
+      showTautkanSnack(context, 'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
     }
   }
 

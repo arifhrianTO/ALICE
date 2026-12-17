@@ -132,7 +132,11 @@ class LoginPage extends StatelessWidget {
       debugPrint('Google login gagal: $e');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal menghubungi server. Coba lagi.')),
+          const SnackBar(
+            content: Text(
+              'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.',
+            ),
+          ),
         );
       }
     }
@@ -258,7 +262,9 @@ class LoginPage extends StatelessWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Koneksi ke backend gagal: $e'),
+          content: const Text(
+            'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.',
+          ),
           backgroundColor: Colors.redAccent,
         ),
       );
