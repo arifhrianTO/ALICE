@@ -2152,6 +2152,7 @@ await _speak(message, then: _resumeWake);
                       builder: (context, speaking, _) => MicButton(
                         listening: listening,
                         speaking: speaking,
+                        processing: processing,
                         onTap: _toggle,
                         diameter: constraints.maxWidth.clamp(0.0, 360.0),
                       ),
