@@ -139,7 +139,7 @@ class _ProfilePageState extends State<ProfilePage> {
         return false;
       }
     } catch (_) {
-      _showMessage('Gagal menghubungi server. Silakan coba lagi.');
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
       return false;
     }
 
@@ -265,7 +265,7 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() => _photoUrl = url);
       _showMessage('Foto profil diperbarui.');
     } catch (_) {
-      _showMessage('Gagal menghubungi server. Silakan coba lagi.');
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
     }
@@ -298,7 +298,7 @@ class _ProfilePageState extends State<ProfilePage> {
       setState(() => _photoUrl = '');
       _showMessage('Foto profil dihapus.');
     } catch (_) {
-      _showMessage('Gagal menghubungi server. Silakan coba lagi.');
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
     }

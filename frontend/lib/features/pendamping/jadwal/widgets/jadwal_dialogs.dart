@@ -83,7 +83,7 @@ String _errorText(Object e) {
   if (msg.contains('SocketException') ||
       msg.contains('TimeoutException') ||
       msg.contains('ClientException')) {
-    return 'Gagal menghubungi server';
+    return 'Tidak dapat terhubung. Pastikan koneksi internet aktif.';
   }
   return msg;
 }

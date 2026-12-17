@@ -89,7 +89,8 @@ class KoneksiPageState extends State<KoneksiPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'Gagal menghubungi server. Coba lagi.';
+        _error =
+          'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.';
         _loading = false;
       });
     }

@@ -12,6 +12,7 @@ import '../../core/colors.dart';
 import '../../core/notification_service.dart';
 import '../../core/social_signout.dart';
 import '../../core/tts_service.dart';
+import '../../core/weather_readiness_service.dart';
 import '../auth/role_page.dart';
 import '../pendamping/jadwal/jadwal_data.dart';
 import 'assistant_service.dart';
@@ -98,6 +99,23 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Teks peringatan cuaca terakhir, dipakai untuk perintah "bacakan ulang".
   String? _lastWeatherAlertText;
   DateTime _lastWeatherAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Kondisi yang sedang belum aktif. Dipakai untuk banner status di atas
+  /// daftar percakapan.
+  List<ReadinessIssue> _readinessIssues = const [];
+
+  /// Pesan kesiapan yang tertunda karena TTS atau dialog permintaan sedang
+  /// berjalan.
+  String? _pendingReadinessMessage;
+
+  /// Pemberitahuan hanya diberikan sekali, yaitu pada pemeriksaan pertama
+  /// setelah aplikasi dibuka. Pemeriksaan berikutnya hanya memperbarui banner
+  /// tanpa suara, termasuk saat ada yang diaktifkan atau dimatikan.
+  bool _readinessCheckedOnce = false;
+  bool _readinessInFlight = false;
+
+  /// Mencegah peringatan cuaca dan pengingat kesiapan berbicara bersamaan.
+  bool _announcingSystemMessage = false;
 
   // --- Pemantauan permintaan tautan masuk dari pendamping ---
   Timer? _requestPollTimer;
@@ -296,7 +314,11 @@ Future<void> _repeatActivePopup() async {
     WidgetsBinding.instance.addObserver(this);
     TtsService.instance.speaking.addListener(_onSpeakingChanged);
     _initSpeech();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _greet());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _greet();
+      if (_disposed) return;
+      await _checkReadiness();
+    });
     _startRequestPolling();
     _listenToPushNotifications();
   }
@@ -357,6 +379,7 @@ Future<void> _repeatActivePopup() async {
 
     if (_requestStage != _RequestStage.idle ||
         TtsService.instance.isSpeaking ||
+        _announcingSystemMessage ||
         processing) {
       _pendingWeatherAlert = message;
       debugPrint('[cuaca] peringatan ditunda sampai aktivitas selesai');
@@ -374,24 +397,31 @@ Future<void> _repeatActivePopup() async {
   }) async {
     _lastWeatherAlertText = message;
     _lastWeatherAlertAt = DateTime.now();
+    _announcingSystemMessage = true;
 
-    if (showInChat && mounted) {
-      setState(() {
-        _conversations.insert(0, _Conversation.alert(message));
-      });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
-          _scrollController.animateTo(
-            0,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
-      });
+    try {
+      if (showInChat && mounted) {
+        setState(() {
+          _conversations.insert(0, _Conversation.alert(message));
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+
+      HapticFeedback.heavyImpact();
+      await _speak(message, then: _resumeWake);
+    } finally {
+      _announcingSystemMessage = false;
+      _maybeAnnouncePendingWeather();
+      _maybeAnnouncePendingReadiness();
     }
-
-    HapticFeedback.heavyImpact();
-    await _speak(message, then: _resumeWake);
   }
 
   /// Membacakan peringatan cuaca tertunda kalau semua aktivitas sudah selesai.
@@ -400,10 +430,120 @@ Future<void> _repeatActivePopup() async {
     final message = _pendingWeatherAlert;
     if (message == null) return;
     if (_requestStage != _RequestStage.idle) return;
-    if (TtsService.instance.isSpeaking) return;
+    if (TtsService.instance.isSpeaking || _announcingSystemMessage) return;
 
     _pendingWeatherAlert = null;
     unawaited(_announceWeatherAlert(message));
+  }
+
+  /// Memeriksa kesiapan fitur cuaca dan menyimpan hasilnya untuk banner.
+  ///
+  /// ALICE hanya memberi tahu pada pemeriksaan pertama setelah aplikasi
+  /// dibuka. Saat aplikasi kembali ke depan, perubahan status (misalnya ada
+  /// yang diaktifkan atau dimatikan) hanya memperbarui banner tanpa suara.
+  Future<void> _checkReadiness() async {
+    if (_disposed || _loggingOut || _readinessInFlight) return;
+    if (DeviceReporter.isRequestingLocationPermission) {
+      _scheduleReadinessRetry();
+      return;
+    }
+    _readinessInFlight = true;
+
+    try {
+      final issues = await WeatherReadinessService.check();
+      if (_disposed || _loggingOut) return;
+
+      // Dialog izin lokasi bisa terbuka saat pemeriksaan berjalan. Jangan
+      // menganggap izin ditolak sebelum pengguna menjawab.
+      if (DeviceReporter.isRequestingLocationPermission) {
+        _scheduleReadinessRetry();
+        return;
+      }
+
+      final firstCheck = !_readinessCheckedOnce;
+      _readinessCheckedOnce = true;
+
+      if (mounted) setState(() => _readinessIssues = issues);
+
+      if (firstCheck) {
+        // Pembukaan aplikasi: beri tahu semua yang belum aktif sekaligus.
+        // Setelah ini ALICE tidak lagi mengumumkan perubahan status.
+        final message = WeatherReadinessService.messageFor(issues);
+        if (message != null && message.trim().isNotEmpty) {
+          _queueReadinessMessage(message);
+        }
+      } else if (_pendingReadinessMessage != null) {
+        // Pengingat awal mungkin belum sempat dibacakan. Samakan isinya
+        // dengan kondisi terbaru, atau buang kalau semua sudah aktif.
+        _pendingReadinessMessage = issues.isEmpty
+            ? null
+            : WeatherReadinessService.messageFor(issues);
+      }
+    } catch (e) {
+      debugPrint('[kesiapan] pemeriksaan gagal: $e');
+    } finally {
+      _readinessInFlight = false;
+    }
+  }
+
+  void _scheduleReadinessRetry() {
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (_disposed || _loggingOut) return;
+      unawaited(_checkReadiness());
+    });
+  }
+
+  void _queueReadinessMessage(String message) {
+    if (_disposed || _loggingOut) return;
+    if (_requestStage != _RequestStage.idle ||
+        TtsService.instance.isSpeaking ||
+        _announcingSystemMessage ||
+        processing) {
+      _pendingReadinessMessage = message;
+      debugPrint('[kesiapan] pengingat ditunda sampai aktivitas selesai');
+      return;
+    }
+    unawaited(_announceReadiness(message));
+  }
+
+  Future<void> _announceReadiness(String message) async {
+    if (_disposed || _loggingOut) return;
+    _announcingSystemMessage = true;
+
+    try {
+      if (mounted) {
+        setState(() {
+          _conversations.insert(0, _Conversation.alert(message));
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+
+      HapticFeedback.mediumImpact();
+      await _speak(message, then: _resumeWake);
+    } finally {
+      _announcingSystemMessage = false;
+      _maybeAnnouncePendingWeather();
+      _maybeAnnouncePendingReadiness();
+    }
+  }
+
+  void _maybeAnnouncePendingReadiness() {
+    if (_disposed || _loggingOut) return;
+    final message = _pendingReadinessMessage;
+    if (message == null) return;
+    if (_requestStage != _RequestStage.idle) return;
+    if (TtsService.instance.isSpeaking || _announcingSystemMessage) return;
+
+    _pendingReadinessMessage = null;
+    unawaited(_announceReadiness(message));
   }
 
   Future<void> _greet() async {
@@ -551,13 +691,14 @@ Future<void> _repeatActivePopup() async {
     _afterSpeak = null;
     if (action != null) {
       action();
-      return;
+    } else if (_wakeActive) {
+      _scheduleWakeRestart();
     }
-    if (_wakeActive) _scheduleWakeRestart();
 
-    // Setelah semua ucapan selesai, bacakan peringatan cuaca yang sempat
-    // ditunda karena dialog permintaan sedang berjalan.
+    // Setelah semua ucapan selesai, bacakan pesan sistem yang sempat
+    // ditunda karena dialog permintaan atau ucapan lain sedang berjalan.
     _maybeAnnouncePendingWeather();
+    _maybeAnnouncePendingReadiness();
   }
 
   /// Getaran singkat selama pengguna berbicara.
@@ -1226,7 +1367,7 @@ Future<void> _repeatActivePopup() async {
         text.contains('TimeoutException') ||
         text.contains('Failed host lookup') ||
         text.contains('Connection refused')) {
-      return 'ALICE tidak dapat terhubung ke server. Periksa koneksi internet dan pastikan server ALICE sedang berjalan.';
+      return 'ALICE tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.';
     }
     return text.replaceFirst('Exception: ', '');
   }
@@ -1263,7 +1404,10 @@ Future<void> _repeatActivePopup() async {
     if (resumed == _appResumed) return;
     _appResumed = resumed;
     if (resumed) {
-      if (!_loggingOut) _startRequestPolling();
+      if (!_loggingOut) {
+        _startRequestPolling();
+        unawaited(_checkReadiness());
+      }
     } else {
       // Berhenti memeriksa saat aplikasi tidak di depan, supaya tidak
       // membuang kuota saat tunanetra pindah ke aplikasi lain.
@@ -2031,6 +2175,11 @@ await _speak(message, then: _resumeWake);
                       ),
                     ),
                   ),
+                  if (_readinessIssues.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+                      child: _ReadinessBanner(issues: _readinessIssues),
+                    ),
                   Expanded(
                     child: ListView.builder(
                       controller: _scrollController,
@@ -2539,6 +2688,56 @@ class _RequestOverlayButton extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Banner status kesiapan peringatan cuaca.
+///
+/// Sengaja tidak menutup layar dan tidak memakai liveRegion supaya tidak
+/// memotong ucapan atau pembaca layar. Pengguna bisa memfokuskannya untuk
+/// mendengar ringkasan masalah yang tersisa.
+class _ReadinessBanner extends StatelessWidget {
+  final List<ReadinessIssue> issues;
+
+  const _ReadinessBanner({required this.issues});
+
+  @override
+  Widget build(BuildContext context) {
+    final message = WeatherReadinessService.messageFor(issues) ?? '';
+    return Semantics(
+      container: true,
+      label: message,
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AliceColors.alertChat,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE0A458)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              size: 20,
+              color: Color(0xFF6B3E00),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF6B3E00),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

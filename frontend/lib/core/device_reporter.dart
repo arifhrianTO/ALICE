@@ -36,6 +36,13 @@ class DeviceReporter {
   /// Izin sudah pernah diminta pada sesi ini.
   static bool _askedPermission = false;
 
+  /// True selama dialog izin lokasi sistem sedang terbuka. Dipakai
+  /// WeatherReadinessService supaya tidak mengira izin ditolak saat pengguna
+  /// masih menjawab dialog.
+  static bool _requestingPermission = false;
+
+  static bool get isRequestingLocationPermission => _requestingPermission;
+
   /// Titik dan alamat terakhir yang berhasil dicari.
   static Position? _addressPoint;
   static String? _addressText;
@@ -112,7 +119,12 @@ class DeviceReporter {
       // pengiriman lokasi dicoba lagi pada giliran berikutnya.
       if (permission == LocationPermission.denied && !_askedPermission) {
         _askedPermission = true;
-        permission = await Geolocator.requestPermission();
+        _requestingPermission = true;
+        try {
+          permission = await Geolocator.requestPermission();
+        } finally {
+          _requestingPermission = false;
+        }
       }
 
       if (permission == LocationPermission.denied ||
