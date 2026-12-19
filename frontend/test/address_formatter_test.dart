@@ -45,8 +45,21 @@ void main() {
     expect(
       result,
       'Jalan Ahmad Yani No. 12, Batu Selicin, Batam, Lubuk Baja, '
-      'Kepulauan Riau, 29411',
+      'Kepulauan Riau',
     );
+    expect(result, isNot(contains('29411')));
+  });
+
+  test('formatAddress membuang kode pos', () {
+    final marks = [
+      placemark(
+        thoroughfare: 'Jalan Imam Bonjol',
+        locality: 'Batam',
+        postalCode: '29432',
+      ),
+    ];
+
+    expect(formatAddress(marks), 'Jalan Imam Bonjol, Batam');
   });
 
   test('formatAddress membuang Plus Code dan bagian kosong', () {

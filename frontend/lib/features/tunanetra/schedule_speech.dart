@@ -180,3 +180,88 @@ RepeatType? parseRepeat(String text) {
   }
   return null;
 }
+
+/// Jam untuk dibacakan: "07:30" menjadi "07.30" agar terdengar alami.
+String clockSpeech(String time) => time.replaceAll(':', '.');
+
+/// Kalimat yang membacakan daftar jadwal di awal alur ubah/hapus.
+///
+/// [entries] sudah berbentuk "Nama jadwal pukul 07.00" (satu per jadwal).
+String rosterSpeech(List<String> entries) {
+  if (entries.isEmpty) return 'Anda belum memiliki jadwal.';
+  if (entries.length == 1) return 'Jadwal Anda hanya satu: ${entries.first}.';
+  return 'Jadwal Anda: ${entries.join(', ')}.';
+}
+
+/// Hasil pencarian jadwal berdasarkan nama yang diucapkan.
+enum ScheduleNameMatch { none, unique, ambiguous }
+
+/// Mencari judul jadwal yang paling cocok dengan [query].
+///
+/// Urutan pencocokan (sama seperti asisten di backend):
+///   1. persis (setelah dinormalisasi)
+///   2. sebagian, salah satu mengandung yang lain
+///   3. semua kata [query] ada di judul
+///
+/// Kalau lebih dari satu cocok di suatu tingkat, hasilnya [ambiguous] —
+/// jangan menebak, minta pengguna menyebut lebih lengkap.
+({ScheduleNameMatch kind, int index}) matchScheduleName(
+  List<String> titles,
+  String query,
+) {
+  final n = _normalize(query);
+  if (n.isEmpty) return (kind: ScheduleNameMatch.none, index: -1);
+
+  List<int> hits = [];
+  for (var i = 0; i < titles.length; i++) {
+    if (_normalize(titles[i]) == n) hits.add(i);
+  }
+  if (hits.length == 1) {
+    return (kind: ScheduleNameMatch.unique, index: hits.first);
+  }
+  if (hits.isNotEmpty) {
+    return (kind: ScheduleNameMatch.ambiguous, index: -1);
+  }
+
+  hits = [];
+  for (var i = 0; i < titles.length; i++) {
+    final title = _normalize(titles[i]);
+    if (title.isNotEmpty && (title.contains(n) || n.contains(title))) {
+      hits.add(i);
+    }
+  }
+  if (hits.length == 1) {
+    return (kind: ScheduleNameMatch.unique, index: hits.first);
+  }
+  if (hits.isNotEmpty) {
+    return (kind: ScheduleNameMatch.ambiguous, index: -1);
+  }
+
+  final words = n.split(' ').where((w) => w.isNotEmpty).toList();
+  hits = [];
+  for (var i = 0; i < titles.length; i++) {
+    final title = _normalize(titles[i]);
+    if (title.isNotEmpty && words.every(title.contains)) hits.add(i);
+  }
+  if (hits.length == 1) {
+    return (kind: ScheduleNameMatch.unique, index: hits.first);
+  }
+  if (hits.isNotEmpty) {
+    return (kind: ScheduleNameMatch.ambiguous, index: -1);
+  }
+
+  return (kind: ScheduleNameMatch.none, index: -1);
+}
+
+/// Mengambil sisa nama jadwal setelah kata perintah, misalnya
+/// "ubah jadwal senam pagi" -> "senam pagi".
+/// Mengembalikan string kosong kalau tidak ada perintah di ucapan.
+String extractScheduleNameAfterCommand(String text, List<String> commands) {
+  final t = _normalize(text);
+  for (final command in commands) {
+    final c = _normalize(command);
+    final at = t.indexOf(c);
+    if (at >= 0) return t.substring(at + c.length).trim();
+  }
+  return '';
+}
