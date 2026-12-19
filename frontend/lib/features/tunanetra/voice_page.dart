@@ -166,6 +166,22 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   String _createHeard = '';
   bool _createAnswerHandled = false;
 
+  // --- Alur suara "ubah / hapus jadwal" (jadwal mandiri tunanetra) ---
+  Timer? _editRepromptTimer;
+  _ScheduleEditStage _editStage = _ScheduleEditStage.idle;
+  bool _editIsDelete = false;
+  List<ScheduleRecord> _editItems = const [];
+  ScheduleRecord? _editTarget;
+  String _editTitle = '';
+  String? _editDay;
+  DateTime? _editAnchor;
+  TimeOfDay? _editTime;
+  RepeatType? _editRepeat;
+  bool _editSubmitting = false;
+  bool _editFetching = false;
+  String _editHeard = '';
+  bool _editAnswerHandled = false;
+
   static const int _maxNoMatchRetries = 2;
   static const Duration _wakeListenFor = Duration(minutes: 5);
   static const Duration _wakePauseFor = Duration(seconds: 15);
@@ -269,10 +285,32 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     'jadwal pribadi',
     'catatkan jadwal',
   ];
+  static const _editScheduleCommands = [
+    'ubah jadwal',
+    'edit jadwal',
+    'ganti jadwal',
+  ];
+  static const _deleteScheduleCommands = ['hapus jadwal'];
+  static const _editDoneWords = ['selesai', 'simpan', 'sudah', 'cukup'];
+  static const _editFieldTitleWords = ['judul', 'nama', 'title'];
+  static const _editFieldDayWords = ['hari', 'tanggal', 'kapan'];
+  static const _editFieldTimeWords = ['jam', 'waktu', 'pukul'];
+  static const _editFieldRepeatWords = [
+    'pengulangan',
+    'ulang',
+    'berulang',
+  ];
 
   /// Apakah ucapan ini meminta memulai alur pembuatan jadwal.
   bool _isCreateScheduleCommand(String text) =>
       _hasAnyPhrase(text, _createScheduleCommands);
+
+  /// Apakah ucapan ini meminta mengubah / menghapus jadwal.
+  bool _isEditScheduleCommand(String text) =>
+      _hasAnyPhrase(text, _editScheduleCommands);
+
+  bool _isDeleteScheduleCommand(String text) =>
+      _hasAnyPhrase(text, _deleteScheduleCommands);
 
 static const _repeatPopupCommands = [
   'bacakan ulang',
@@ -990,6 +1028,564 @@ Future<void> _repeatActivePopup() async {
     await _createAskCurrent();
   }
 
+  // -----------------------------------------------------------------
+  //  Alur suara: ubah / hapus jadwal mandiri
+  // -----------------------------------------------------------------
+
+  Future<void> _startEditScheduleFlow({
+    required bool delete,
+    String spokenName = '',
+  }) async {
+    if (_disposed || _loggingOut || _editStage != _ScheduleEditStage.idle) {
+      return;
+    }
+    // Hentikan aktivitas suara lain supaya dialog bisa memakai mikrofon.
+    _wakeActive = false;
+    _wakeRestartTimer?.cancel();
+    _listenTimer?.cancel();
+    _editRepromptTimer?.cancel();
+    _afterSpeak = null;
+    await _speech.cancel();
+    if (!mounted) return;
+
+    setState(() {
+      _editStage = _ScheduleEditStage.pickName;
+      _editIsDelete = delete;
+      _editItems = const [];
+      _editTarget = null;
+      _editTitle = '';
+      _editDay = null;
+      _editAnchor = null;
+      _editTime = null;
+      _editRepeat = null;
+      _editSubmitting = false;
+      _editFetching = true;
+      _editHeard = '';
+      _editAnswerHandled = false;
+    });
+    HapticFeedback.heavyImpact();
+
+    List<ScheduleRecord> items;
+    try {
+      items = await ScheduleService.fetchSchedules();
+    } catch (e) {
+      _editFetching = false;
+      _editReset();
+      await _speak(
+        'Gagal mengambil daftar jadwal. ${_friendlyError(e)}',
+        then: _resumeWake,
+      );
+      return;
+    }
+    if (_disposed || _loggingOut) return;
+    _editFetching = false;
+    _editItems = items;
+
+    final roster = _editRosterSpeech();
+    if (items.isEmpty) {
+      _editReset();
+      await _speak(roster, then: _resumeWake);
+      return;
+    }
+
+    // Nama sudah disebut bersama perintah: tetap bacakan daftar dulu,
+    // lalu langsung pakai kalau cocok unik.
+    if (spokenName.trim().isNotEmpty) {
+      final match = matchScheduleName(
+        items.map((s) => s.title).toList(),
+        spokenName,
+      );
+      if (match.kind == ScheduleNameMatch.unique) {
+        final target = items[match.index];
+        _editSelectTarget(target);
+        await _speak(
+          '$roster Jadwal ${target.title} dipilih. ${_editNextPrompt()}',
+          then: _editListen,
+        );
+        return;
+      }
+    }
+
+    // Tepat satu jadwal: tidak perlu menyebut nama, langsung konfirmasi.
+    if (items.length == 1) {
+      _editTarget = items.first;
+      _editStage = _ScheduleEditStage.singleConfirm;
+      await _speak(
+        '$roster Katakan ya untuk ${delete ? 'menghapus' : 'mengubah'}, '
+        'atau tidak untuk membatalkan.',
+        then: _editListen,
+      );
+      return;
+    }
+
+    await _speak(
+      '$roster Sebutkan nama jadwal yang ingin di'
+      '${delete ? 'hapus' : 'ubah'}.',
+      then: _editListen,
+    );
+  }
+
+  String _editRosterSpeech() => rosterSpeech(
+    _editItems
+        .map((s) => '${s.title} pukul ${clockSpeech(s.time)}')
+        .toList(),
+  );
+
+  String _editNextPrompt() {
+    if (_editIsDelete) return 'Yakin ingin menghapusnya? Katakan ya.';
+    return 'Apa yang ingin diubah? Judul, hari, jam, pengulangan, atau selesai.';
+  }
+
+  void _editSelectTarget(ScheduleRecord target) {
+    _editTarget = target;
+    _editTitle = target.title;
+    _editDay = target.day;
+    _editAnchor = target.startDate == null
+        ? null
+        : DateTime.tryParse(target.startDate!);
+    _editTime = parseClock(target.time);
+    _editRepeat = RepeatTypeX.fromDb(target.repeatType);
+    _editStage = _editIsDelete
+        ? _ScheduleEditStage.deleteConfirm
+        : _ScheduleEditStage.field;
+    if (mounted) setState(() {});
+  }
+
+  void _editListen() {
+    if (_disposed ||
+        _editStage == _ScheduleEditStage.idle ||
+        _editSubmitting) {
+      return;
+    }
+    _scheduleEditListen(_postSpeechDelay);
+  }
+
+  void _scheduleEditListen(Duration delay) {
+    _editRepromptTimer?.cancel();
+    _editRepromptTimer = Timer(delay, () {
+      if (_disposed ||
+          _editStage == _ScheduleEditStage.idle ||
+          _editSubmitting) {
+        return;
+      }
+      if (TtsService.instance.isSpeaking ||
+          listening ||
+          _startingListen ||
+          _speech.isListening) {
+        _scheduleEditListen(const Duration(milliseconds: 300));
+        return;
+      }
+      _editHeard = '';
+      _editAnswerHandled = false;
+      _beginListen(wake: false);
+    });
+  }
+
+  Future<void> _editAskCurrent() async {
+    switch (_editStage) {
+      case _ScheduleEditStage.pickName:
+        return _speak(
+          'Sebutkan nama jadwal yang ingin di'
+          '${_editIsDelete ? 'hapus' : 'ubah'}.',
+          then: _editListen,
+        );
+      case _ScheduleEditStage.singleConfirm:
+        return _editAskSingleConfirm();
+      case _ScheduleEditStage.field:
+        return _speak(
+          'Apa yang ingin diubah? Judul, hari, jam, pengulangan, atau selesai.',
+          then: _editListen,
+        );
+      case _ScheduleEditStage.title:
+        return _speak('Judul baru apa?', then: _editListen);
+      case _ScheduleEditStage.day:
+        return _speak(
+          'Kapan jadwalnya? Sebutkan hari atau tanggal.',
+          then: _editListen,
+        );
+      case _ScheduleEditStage.time:
+        return _speak('Pukul berapa jadwalnya?', then: _editListen);
+      case _ScheduleEditStage.repeat:
+        return _speak(
+          'Pengulangannya? Sekali saja, setiap hari, atau setiap minggu.',
+          then: _editListen,
+        );
+      case _ScheduleEditStage.confirm:
+        return _editAskConfirm();
+      case _ScheduleEditStage.deleteConfirm:
+        return _editAskDeleteConfirm();
+      case _ScheduleEditStage.idle:
+        return;
+    }
+  }
+
+  Future<void> _editAskSingleConfirm() async {
+    await _speak(
+      'Katakan ya untuk ${_editIsDelete ? 'menghapus' : 'mengubah'}, '
+      'atau tidak untuk membatalkan.',
+      then: _editListen,
+    );
+  }
+
+  Future<void> _editAskConfirm() async {
+    await _speak(
+      '${_editSummary()}. Katakan ya untuk menyimpan, atau tidak untuk mengulang.',
+      then: _editListen,
+    );
+  }
+
+  Future<void> _editAskDeleteConfirm() async {
+    final target = _editTarget;
+    if (target == null) {
+      _editReset();
+      return;
+    }
+    await _speak(
+      'Yakin ingin menghapus jadwal ${target.title} pukul '
+      '${clockSpeech(target.time)}? Katakan ya untuk menghapus.',
+      then: _editListen,
+    );
+  }
+
+  Future<void> _onEditSpeech(String raw) async {
+    if (_disposed ||
+        _editSubmitting ||
+        _editFetching ||
+        _editAnswerHandled ||
+        _editStage == _ScheduleEditStage.idle) {
+      return;
+    }
+    final text = raw.trim();
+    if (text.isEmpty) return;
+    if (_looksLikePromptEcho(text)) {
+      debugPrint('[ubah jadwal] abaikan gema prompt: "$text"');
+      return;
+    }
+
+    if (_hasAnyPhrase(text, _cancelCreateWords)) {
+      _editAnswerHandled = true;
+      _editRepromptTimer?.cancel();
+      _endOfSpeechTimer?.cancel();
+      await _cancelEditFlow();
+      return;
+    }
+
+    _editHeard = text;
+
+    switch (_editStage) {
+      case _ScheduleEditStage.pickName:
+        await _editResolveName(text);
+        return;
+
+      case _ScheduleEditStage.singleConfirm:
+        final yes = _hasAnyPhrase(text, _yesWords);
+        final no = _hasAnyPhrase(text, _noWords);
+        if (yes == no) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        if (!yes) {
+          await _cancelEditFlow();
+          return;
+        }
+        final target = _editTarget;
+        if (target == null) {
+          _editReset();
+          return;
+        }
+        _editSelectTarget(target);
+        await _speak(_editNextPrompt(), then: _editListen);
+        return;
+
+      case _ScheduleEditStage.field:
+        if (_hasAnyPhrase(text, _editDoneWords)) {
+          _editAnswerHandled = true;
+          _editRepromptTimer?.cancel();
+          _editStage = _ScheduleEditStage.confirm;
+          await _editAskConfirm();
+          return;
+        }
+        if (_hasAnyPhrase(text, _editFieldTitleWords)) {
+          _editAnswerHandled = true;
+          _editRepromptTimer?.cancel();
+          _editStage = _ScheduleEditStage.title;
+          await _speak('Judul baru apa?', then: _editListen);
+          return;
+        }
+        if (_hasAnyPhrase(text, _editFieldDayWords)) {
+          _editAnswerHandled = true;
+          _editRepromptTimer?.cancel();
+          _editStage = _ScheduleEditStage.day;
+          await _speak(
+            'Kapan jadwalnya? Sebutkan hari atau tanggal.',
+            then: _editListen,
+          );
+          return;
+        }
+        if (_hasAnyPhrase(text, _editFieldTimeWords)) {
+          _editAnswerHandled = true;
+          _editRepromptTimer?.cancel();
+          _editStage = _ScheduleEditStage.time;
+          await _speak('Pukul berapa jadwalnya?', then: _editListen);
+          return;
+        }
+        if (_hasAnyPhrase(text, _editFieldRepeatWords)) {
+          _editAnswerHandled = true;
+          _editRepromptTimer?.cancel();
+          _editStage = _ScheduleEditStage.repeat;
+          await _speak(
+            'Pengulangannya? Sekali saja, setiap hari, atau setiap minggu.',
+            then: _editListen,
+          );
+          return;
+        }
+        return;
+
+      case _ScheduleEditStage.title:
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        _editTitle = text;
+        _editStage = _ScheduleEditStage.field;
+        await _speak('Judul diubah menjadi $text. Ada lagi?', then: _editListen);
+        return;
+
+      case _ScheduleEditStage.day:
+        final day = parseDayName(text);
+        final date = parseSpokenDate(text);
+        if (day == null && date == null) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        if (day != null) {
+          _editDay = day;
+          _editAnchor = nextWeekday(dayFull.indexOf(day) + 1);
+        } else if (date != null) {
+          _editAnchor = date;
+          _editDay = dayFull[date.weekday - 1];
+        }
+        _editStage = _ScheduleEditStage.field;
+        await _speak('Hari diubah. Ada lagi yang ingin diubah?', then: _editListen);
+        return;
+
+      case _ScheduleEditStage.time:
+        final t = parseClock(text);
+        if (t == null) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        _editTime = t;
+        _editStage = _ScheduleEditStage.field;
+        await _speak(
+          'Jam diubah menjadi ${clockSpeech(formatTime(t))}. Ada lagi?',
+          then: _editListen,
+        );
+        return;
+
+      case _ScheduleEditStage.repeat:
+        final r = parseRepeat(text);
+        if (r == null) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        _editRepeat = r;
+        _editStage = _ScheduleEditStage.field;
+        await _speak('Pengulangan diubah. Ada lagi?', then: _editListen);
+        return;
+
+      case _ScheduleEditStage.confirm:
+        final yes = _hasAnyPhrase(text, _yesWords);
+        final no = _hasAnyPhrase(text, _noWords);
+        if (yes == no) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        if (yes) {
+          await _editSave();
+        } else {
+          _editStage = _ScheduleEditStage.field;
+          await _editAskCurrent();
+        }
+        return;
+
+      case _ScheduleEditStage.deleteConfirm:
+        final yes = _hasAnyPhrase(text, _yesWords);
+        final no = _hasAnyPhrase(text, _noWords);
+        if (yes == no) return;
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        if (yes) {
+          await _editDelete();
+        } else {
+          await _cancelEditFlow();
+        }
+        return;
+
+      case _ScheduleEditStage.idle:
+        return;
+    }
+  }
+
+  Future<void> _editResolveName(String name) async {
+    final match = matchScheduleName(
+      _editItems.map((s) => s.title).toList(),
+      name,
+    );
+    final roster = _editRosterSpeech();
+
+    switch (match.kind) {
+      case ScheduleNameMatch.unique:
+        _editAnswerHandled = true;
+        _editRepromptTimer?.cancel();
+        final target = _editItems[match.index];
+        _editSelectTarget(target);
+        await _speak(
+          'Jadwal ${target.title} dipilih. ${_editNextPrompt()}',
+          then: _editListen,
+        );
+      case ScheduleNameMatch.none:
+        await _speak(
+          'Tidak ada jadwal bernama $name. $roster Sebutkan lebih lengkap.',
+          then: _editListen,
+        );
+      case ScheduleNameMatch.ambiguous:
+        await _speak(
+          'Ada beberapa jadwal yang cocok. $roster Sebutkan lebih lengkap.',
+          then: _editListen,
+        );
+    }
+  }
+
+  String _editSummary() {
+    final parts = <String>[
+      'Jadwal ${_editTitle.isNotEmpty ? _editTitle : (_editTarget?.title ?? '')}',
+    ];
+    final t = _editTime;
+    if (t != null) parts.add('pukul ${clockSpeech(formatTime(t))}');
+    final repeat = _editRepeat ??
+        (_editTarget == null ? null : RepeatTypeX.fromDb(_editTarget!.repeatType));
+    if (repeat != null) parts.add(_editRepeatSpeech(repeat));
+    final anchor = _editAnchor ??
+        (_editTarget?.startDate == null
+            ? null
+            : DateTime.tryParse(_editTarget!.startDate!));
+    if (anchor != null) {
+      parts.add(
+        'mulai ${dayFull[anchor.weekday - 1]}, ${anchor.day} '
+        '${monthAbbr[anchor.month - 1]} ${anchor.year}',
+      );
+    }
+    return parts.join(', ');
+  }
+
+  String _editRepeatSpeech(RepeatType repeat) {
+    switch (repeat) {
+      case RepeatType.daily:
+        return 'setiap hari';
+      case RepeatType.weekly:
+      case RepeatType.weekday:
+        return 'setiap minggu';
+      case RepeatType.once:
+        return 'sekali saja';
+    }
+  }
+
+  Future<void> _editSave() async {
+    final target = _editTarget;
+    if (target == null) {
+      _editReset();
+      return;
+    }
+    _editSubmitting = true;
+    try {
+      final repeat =
+          _editRepeat ?? RepeatTypeX.fromDb(target.repeatType);
+      final title = _editTitle.trim().isEmpty ? target.title : _editTitle.trim();
+      final time = _editTime == null ? target.time : formatTime(_editTime!);
+
+      DateTime? anchor = _editAnchor;
+      if (repeat == RepeatType.weekly || repeat == RepeatType.weekday) {
+        final day = _editDay ?? target.day;
+        if (day != null) {
+          final idx = dayFull.indexOf(day);
+          if (idx >= 0) anchor = nextWeekday(idx + 1);
+        }
+      }
+      anchor ??=
+          target.startDate == null ? null : DateTime.tryParse(target.startDate!);
+      anchor ??= dateOnly(DateTime.now());
+
+      await ScheduleService.updateOwn(
+        scheduleId: target.id,
+        title: title,
+        time: time,
+        repeatType: repeat.dbLabel,
+        day: _editDay,
+        startDate: anchor,
+        reminderMinutes: target.reminderMinutes,
+      );
+      _editReset();
+      await _speak('Jadwal $title berhasil diubah.', then: _resumeWake);
+    } catch (e) {
+      _editReset();
+      await _speak(
+        'Gagal mengubah jadwal. ${_friendlyError(e)}',
+        then: _resumeWake,
+      );
+    }
+  }
+
+  Future<void> _editDelete() async {
+    final target = _editTarget;
+    if (target == null) {
+      _editReset();
+      return;
+    }
+    _editSubmitting = true;
+    try {
+      await ScheduleService.deleteOwn(target.id);
+      final title = target.title;
+      _editReset();
+      await _speak('Jadwal $title dihapus.', then: _resumeWake);
+    } catch (e) {
+      _editReset();
+      await _speak(
+        'Gagal menghapus jadwal. ${_friendlyError(e)}',
+        then: _resumeWake,
+      );
+    }
+  }
+
+  Future<void> _cancelEditFlow() async {
+    _editReset();
+    await _speak('Baik, dibatalkan.', then: _resumeWake);
+  }
+
+  void _editReset() {
+    _editRepromptTimer?.cancel();
+    _editStage = _ScheduleEditStage.idle;
+    _editIsDelete = false;
+    _editItems = const [];
+    _editTarget = null;
+    _editTitle = '';
+    _editDay = null;
+    _editAnchor = null;
+    _editTime = null;
+    _editRepeat = null;
+    _editSubmitting = false;
+    _editFetching = false;
+    _editHeard = '';
+    _editAnswerHandled = false;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _handleEditSpeechEnded() async {
+    if (_disposed || _editStage == _ScheduleEditStage.idle) return;
+    if (_editAnswerHandled) return;
+
+    if (_editHeard.isNotEmpty) {
+      await _onEditSpeech(_editHeard);
+      if (_editAnswerHandled) return;
+    }
+    if (_editSubmitting || _editFetching) return;
+    _editRepromptTimer?.cancel();
+    await _editAskCurrent();
+  }
+
   Future<void> _greet() async {
     if (_greeted || !mounted) return;
     _greeted = true;
@@ -1031,6 +1627,10 @@ Future<void> _repeatActivePopup() async {
                     : const Duration(milliseconds: 1200),
               );
             }
+          } else if (_editStage != _ScheduleEditStage.idle) {
+            // Alur ubah/hapus jadwal aktif: coba pakai ucapan yang sempat
+            // tertangkap dulu sebelum menyerah dan mengulang pertanyaan.
+            _handleEditSpeechEnded();
           } else if (_createStage != _ScheduleCreateStage.idle) {
             // Alur "buat jadwal" aktif: coba pakai ucapan yang sempat
             // tertangkap dulu sebelum menyerah dan mengulang pertanyaan.
@@ -1071,6 +1671,13 @@ Future<void> _repeatActivePopup() async {
   Future<void> _handleCommandFailure() async {
     if (_disposed || _loggingOut) return;
     _noMatchRetries = 0;
+    if (_editStage != _ScheduleEditStage.idle) {
+      await _speak(
+        'Pengenalan suara sedang bermasalah. Silakan coba lagi.',
+        then: _editListen,
+      );
+      return;
+    }
     if (_createStage != _ScheduleCreateStage.idle) {
       await _speak(
         'Pengenalan suara sedang bermasalah. Silakan coba lagi.',
@@ -1117,6 +1724,12 @@ Future<void> _repeatActivePopup() async {
     // pertanyaan biasa. Kalau pengguna diam, error "no match" dari recognizer
     // yang membatalkan konfirmasi (lihat [_handleCommandNoMatch]).
 
+    if (_editStage != _ScheduleEditStage.idle) {
+      // Alur ubah/hapus jadwal aktif: pakai ucapan terakhir kalau sah, atau
+      // ulangi pertanyaan tahap itu.
+      _handleEditSpeechEnded();
+      return;
+    }
     if (_createStage != _ScheduleCreateStage.idle) {
       // Alur "buat jadwal" aktif: pakai ucapan terakhir kalau memang memuat
       // jawaban yang sah; kalau tidak, ulangi pertanyaan tahap itu.
@@ -1230,7 +1843,11 @@ Future<void> _repeatActivePopup() async {
       // Recognizer di sebagian HP tidak mengirim hasil final setelah stop().
       // Pakai kalimat sementara terakhir sebagai pertanyaan, supaya tidak hilang.
       // Dialog permintaan tautan punya jalurnya sendiri (_onRequestSpeech).
-      if (_requestStage == _RequestStage.idle) {
+      if (_editStage != _ScheduleEditStage.idle) {
+        _onEditSpeech(words);
+      } else if (_createStage != _ScheduleCreateStage.idle) {
+        _onCreateSpeech(words);
+      } else if (_requestStage == _RequestStage.idle) {
         _handleFinal(words);
       }
     });
@@ -1332,7 +1949,13 @@ Future<void> _repeatActivePopup() async {
           _hapticForUserSpeech(result.recognizedWords);
           _armEndOfSpeechTimer(result.recognizedWords, result.finalResult);
 
-          if (_requestStage != _RequestStage.idle) {
+          if (_editStage != _ScheduleEditStage.idle) {
+            // Alur ubah/hapus jadwal: pakai juga hasil sementara.
+            _onEditSpeech(result.recognizedWords);
+          } else if (_createStage != _ScheduleCreateStage.idle) {
+            // Alur buat jadwal: pakai juga hasil sementara.
+            _onCreateSpeech(result.recognizedWords);
+          } else if (_requestStage != _RequestStage.idle) {
             // Dialog permintaan: pakai juga hasil sementara, karena jawaban
             // pendek seperti "ya" sering tidak pernah menjadi hasil final.
             _onRequestSpeech(result.recognizedWords);
@@ -1463,6 +2086,10 @@ Future<void> _repeatActivePopup() async {
     if (_awaitingLogoutConfirmation) {
       _awaitingLogoutConfirmation = false;
       _resumeWake();
+      return;
+    }
+    if (_editStage != _ScheduleEditStage.idle) {
+      await _editAskCurrent();
       return;
     }
     if (_createStage != _ScheduleCreateStage.idle) {
@@ -1625,6 +2252,25 @@ Future<void> _repeatActivePopup() async {
         return;
       }
       await _onCreateSpeech(text);
+      return;
+    }
+    if (_editStage != _ScheduleEditStage.idle) {
+      if (_isRepeatPopupCommand(text)) {
+        await _repeatActivePopup();
+        return;
+      }
+      await _onEditSpeech(text);
+      return;
+    }
+    if (_isEditScheduleCommand(text)) {
+      final name = extractScheduleNameAfterCommand(text, _editScheduleCommands);
+      await _startEditScheduleFlow(delete: false, spokenName: name);
+      return;
+    }
+    if (_isDeleteScheduleCommand(text)) {
+      final name =
+          extractScheduleNameAfterCommand(text, _deleteScheduleCommands);
+      await _startEditScheduleFlow(delete: true, spokenName: name);
       return;
     }
     if (_isCreateScheduleCommand(text)) {
@@ -1863,6 +2509,7 @@ Future<void> _repeatActivePopup() async {
     _requestPollTimer?.cancel();
     _requestRepromptTimer?.cancel();
     _createRepromptTimer?.cancel();
+    _editRepromptTimer?.cancel();
     _pushSubscription?.cancel();
     TtsService.instance.speaking.removeListener(_onSpeakingChanged);
     _wakeRestartTimer?.cancel();
@@ -2776,6 +3423,28 @@ enum _RequestStage { idle, decide, confirm }
 /// repeat   = menanyakan pengulangan.
 /// confirm  = membacakan ringkasan lalu menanyakan ya/tidak.
 enum _ScheduleCreateStage { idle, title, day, time, repeat, confirm }
+
+/// Tahap alur suara "ubah / hapus jadwal".
+///
+/// idle          = tidak ada alur.
+/// pickName      = pengguna menyebut nama jadwal yang dipilih.
+/// singleConfirm = hanya ada satu jadwal, minta konfirmasi.
+/// field         = menanyakan bagian jadwal yang ingin diubah.
+/// title/day/time/repeat = mengumpulkan nilai baru.
+/// confirm       = konfirmasi menyimpan perubahan.
+/// deleteConfirm = konfirmasi penghapusan jadwal.
+enum _ScheduleEditStage {
+  idle,
+  pickName,
+  singleConfirm,
+  field,
+  title,
+  day,
+  time,
+  repeat,
+  confirm,
+  deleteConfirm,
+}
 
 /// Overlay layar penuh untuk dialog permintaan tautan.
 ///

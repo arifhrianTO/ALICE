@@ -86,4 +86,90 @@ void main() {
       expect(parseRepeat('senam'), isNull);
     });
   });
+
+  group('clockSpeech', () {
+    test('titik dua jadi titik', () {
+      expect(clockSpeech('07:30'), '07.30');
+      expect(clockSpeech('08:00'), '08.00');
+    });
+  });
+
+  group('rosterSpeech', () {
+    test('belum ada jadwal', () {
+      expect(rosterSpeech(const []), 'Anda belum memiliki jadwal.');
+    });
+
+    test('satu jadwal disebut khusus', () {
+      expect(
+        rosterSpeech(const ['Senam pagi pukul 07.00']),
+        'Jadwal Anda hanya satu: Senam pagi pukul 07.00.',
+      );
+    });
+
+    test('banyak jadwal digabung', () {
+      expect(
+        rosterSpeech(const [
+          'Senam pagi pukul 07.00',
+          'Minum obat pukul 08.30',
+        ]),
+        'Jadwal Anda: Senam pagi pukul 07.00, Minum obat pukul 08.30.',
+      );
+    });
+  });
+
+  group('matchScheduleName', () {
+    const titles = ['Senam Pagi', 'Minum Obat', 'Senam Sore'];
+
+    test('cocok persis', () {
+      final r = matchScheduleName(titles, 'minum obat');
+      expect(r.kind, ScheduleNameMatch.unique);
+      expect(r.index, 1);
+    });
+
+    test('cocok sebagian', () {
+      final r = matchScheduleName(titles, 'senam pagi');
+      expect(r.kind, ScheduleNameMatch.unique);
+      expect(r.index, 0);
+    });
+
+    test('cocok semua kata', () {
+      final r = matchScheduleName(titles, 'senam');
+      expect(r.kind, ScheduleNameMatch.ambiguous);
+      expect(r.index, -1);
+    });
+
+    test('tidak ada yang cocok', () {
+      final r = matchScheduleName(titles, 'les');
+      expect(r.kind, ScheduleNameMatch.none);
+    });
+  });
+
+  group('extractScheduleNameAfterCommand', () {
+    test('mengambil nama setelah perintah', () {
+      expect(
+        extractScheduleNameAfterCommand(
+          'ubah jadwal senam pagi',
+          const ['ubah jadwal', 'hapus jadwal'],
+        ),
+        'senam pagi',
+      );
+      expect(
+        extractScheduleNameAfterCommand(
+          'tolong hapus jadwal minum obat',
+          const ['ubah jadwal', 'hapus jadwal'],
+        ),
+        'minum obat',
+      );
+    });
+
+    test('kosong kalau tidak ada perintah', () {
+      expect(
+        extractScheduleNameAfterCommand(
+          'apa saja jadwal saya',
+          const ['ubah jadwal', 'hapus jadwal'],
+        ),
+        isEmpty,
+      );
+    });
+  });
 }

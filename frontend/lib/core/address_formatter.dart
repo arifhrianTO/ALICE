@@ -11,8 +11,9 @@ String _key(String v) => v
     .trim();
 
 /// Menyusun alamat yang bisa dibaca dari bagian-bagian [Placemark]: jalan
-/// (kalau ada), kelurahan, kecamatan, kota, provinsi, kode pos. Bagian yang
-/// kosong, ganda, dan Plus Code dibuang supaya hasilnya singkat tapi akurat.
+/// (kalau ada), kelurahan, kecamatan, kota, dan provinsi. Bagian yang kosong,
+/// ganda, Plus Code, dan kode pos dibuang supaya hasilnya singkat dan enak
+/// dibacakan (kode pos hanya deretan angka yang tidak membantu pendengar).
 ///
 /// Kolom `street` di Android sering berisi seluruh alamat (lengkap dengan
 /// Plus Code dan negara), jadi hanya dipakai kalau berupa satu nama jalan
@@ -41,7 +42,6 @@ String? formatAddress(List<Placemark> marks) {
     clean(m.locality),
     clean(m.subAdministrativeArea),
     clean(m.administrativeArea),
-    clean(m.postalCode),
   ]) {
     if (raw.isEmpty || _plusCode.hasMatch(raw)) continue;
     if (seen.add(_key(raw))) parts.add(raw);
