@@ -18,6 +18,7 @@ import '../auth/role_page.dart';
 import '../pendamping/jadwal/jadwal_data.dart';
 import 'assistant_service.dart';
 import 'incoming_request_data.dart';
+import 'schedule_speech.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/mic_button.dart';
 import '../../core/device_reporter.dart';
@@ -101,6 +102,27 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   String? _lastWeatherAlertText;
   DateTime _lastWeatherAlertAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Kondisi yang sedang belum aktif. Dipakai untuk banner status di atas
+  /// daftar percakapan.
+  List<ReadinessIssue> _readinessIssues = const [];
+
+  /// Pesan kesiapan yang tertunda karena TTS atau dialog permintaan sedang
+  /// berjalan.
+  String? _pendingReadinessMessage;
+
+  /// Pemberitahuan hanya diberikan sekali, yaitu pada pemeriksaan pertama
+  /// setelah aplikasi dibuka. Pemeriksaan berikutnya hanya memperbarui banner
+  /// tanpa suara, termasuk saat ada yang diaktifkan atau dimatikan.
+  bool _readinessCheckedOnce = false;
+  bool _readinessInFlight = false;
+
+  /// Mencegah peringatan cuaca dan pengingat kesiapan berbicara bersamaan.
+  bool _announcingSystemMessage = false;
+
+  /// Pesan pengingat jadwal yang tertunda karena dialog permintaan atau TTS
+  /// sedang berjalan. Dibacakan begitu aktivitas itu selesai.
+  String? _pendingReminderMessage;
+
   // --- Pemantauan permintaan tautan masuk dari pendamping ---
   Timer? _requestPollTimer;
   Timer? _requestRepromptTimer;
@@ -132,6 +154,17 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Prompt terakhir yang dibacakan. Dipakai membuang hasil pengenalan yang
   /// sebenarnya gema suara TTS perangkat sendiri.
   String _lastSpokenPrompt = '';
+
+  // --- Alur suara "buat jadwal" (jadwal mandiri tunanetra) ---
+  Timer? _createRepromptTimer;
+  _ScheduleCreateStage _createStage = _ScheduleCreateStage.idle;
+  String _createTitle = '';
+  DateTime? _createAnchor;
+  TimeOfDay? _createTime;
+  RepeatType _createRepeat = RepeatType.once;
+  bool _createSubmitting = false;
+  String _createHeard = '';
+  bool _createAnswerHandled = false;
 
   static const int _maxNoMatchRetries = 2;
   static const Duration _wakeListenFor = Duration(minutes: 5);
@@ -219,6 +252,27 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     'gak',
     'enggak',
   ];
+  static const _cancelCreateWords = [
+    'batal',
+    'batalkan',
+    'tidak jadi',
+    'cancel',
+    'hentikan',
+    'jangan jadi',
+  ];
+  static const _createScheduleCommands = [
+    'buat jadwal',
+    'tambah jadwal',
+    'membuat jadwal',
+    'jadwal baru',
+    'catat jadwal',
+    'jadwal pribadi',
+    'catatkan jadwal',
+  ];
+
+  /// Apakah ucapan ini meminta memulai alur pembuatan jadwal.
+  bool _isCreateScheduleCommand(String text) =>
+      _hasAnyPhrase(text, _createScheduleCommands);
 
 static const _repeatPopupCommands = [
   'bacakan ulang',
@@ -428,6 +482,514 @@ Future<void> _repeatActivePopup() async {
     unawaited(_announceWeatherAlert(message));
   }
 
+  // -----------------------------------------------------------------
+  //  Kesiapan peringatan cuaca
+  // -----------------------------------------------------------------
+
+  /// Memeriksa kesiapan peringatan cuaca (izin lokasi, GPS, notifikasi,
+  /// internet) dan memperbarui banner di atas daftar percakapan.
+  ///
+  /// ALICE hanya memberi tahu pada pemeriksaan pertama setelah aplikasi
+  /// dibuka. Saat aplikasi kembali ke depan, perubahan status (misalnya ada
+  /// yang diaktifkan atau dimatikan) hanya memperbarui banner tanpa suara.
+  Future<void> _checkReadiness() async {
+    if (_disposed || _loggingOut || _readinessInFlight) return;
+    if (DeviceReporter.isRequestingLocationPermission) {
+      _scheduleReadinessRetry();
+      return;
+    }
+    _readinessInFlight = true;
+
+    try {
+      final issues = await WeatherReadinessService.check();
+      if (_disposed || _loggingOut) return;
+
+      // Dialog izin lokasi bisa terbuka saat pemeriksaan berjalan. Jangan
+      // menganggap izin ditolak sebelum pengguna menjawab.
+      if (DeviceReporter.isRequestingLocationPermission) {
+        _scheduleReadinessRetry();
+        return;
+      }
+
+      final firstCheck = !_readinessCheckedOnce;
+      _readinessCheckedOnce = true;
+
+      if (mounted) setState(() => _readinessIssues = issues);
+
+      if (firstCheck) {
+        // Pembukaan aplikasi: beri tahu semua yang belum aktif sekaligus.
+        // Setelah ini ALICE tidak lagi mengumumkan perubahan status.
+        final message = WeatherReadinessService.messageFor(issues);
+        if (message != null && message.trim().isNotEmpty) {
+          _queueReadinessMessage(message);
+        }
+      } else if (_pendingReadinessMessage != null) {
+        // Pengingat awal mungkin belum sempat dibacakan. Samakan isinya
+        // dengan kondisi terbaru, atau buang kalau semua sudah aktif.
+        _pendingReadinessMessage = issues.isEmpty
+            ? null
+            : WeatherReadinessService.messageFor(issues);
+      }
+    } catch (e) {
+      debugPrint('[kesiapan] pemeriksaan gagal: $e');
+    } finally {
+      _readinessInFlight = false;
+    }
+  }
+
+  void _scheduleReadinessRetry() {
+    Future<void>.delayed(const Duration(milliseconds: 1200), () {
+      if (_disposed || _loggingOut) return;
+      unawaited(_checkReadiness());
+    });
+  }
+
+  void _queueReadinessMessage(String message) {
+    if (_disposed || _loggingOut) return;
+    if (_requestStage != _RequestStage.idle ||
+        TtsService.instance.isSpeaking ||
+        _announcingSystemMessage ||
+        processing) {
+      _pendingReadinessMessage = message;
+      debugPrint('[kesiapan] pengingat ditunda sampai aktivitas selesai');
+      return;
+    }
+    unawaited(_announceReadiness(message));
+  }
+
+  Future<void> _announceReadiness(String message) async {
+    if (_disposed || _loggingOut) return;
+    _announcingSystemMessage = true;
+
+    try {
+      if (mounted) {
+        setState(() {
+          _conversations.insert(0, _Conversation.alert(message));
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+
+      HapticFeedback.mediumImpact();
+      await _speak(message, then: _resumeWake);
+    } finally {
+      _announcingSystemMessage = false;
+      _maybeAnnouncePendingWeather();
+      _maybeAnnouncePendingReadiness();
+    }
+  }
+
+  void _maybeAnnouncePendingReadiness() {
+    if (_disposed || _loggingOut) return;
+    final message = _pendingReadinessMessage;
+    if (message == null) return;
+    if (_requestStage != _RequestStage.idle) return;
+    if (TtsService.instance.isSpeaking || _announcingSystemMessage) return;
+
+    _pendingReadinessMessage = null;
+    unawaited(_announceReadiness(message));
+  }
+
+  // -----------------------------------------------------------------
+  //  Pengingat & alarm jadwal
+  // -----------------------------------------------------------------
+
+  /// Dipanggil setiap status alarm jadwal berubah. Membangun ulang layar
+  /// supaya banner dan kondisi alarm ikut diperbarui saat alarm berbunyi
+  /// atau berhenti.
+  void _onAlarm() {
+    if (mounted) setState(() {});
+  }
+
+  /// Menangani push pengingat jadwal dari server.
+  ///
+  /// Pengingat "before" (beberapa menit sebelum jadwal) dibacakan lewat TTS
+  /// beserta bubble-nya. Pengingat "now" (tepat di jam jadwal) sudah
+  /// dibunyikan sebagai alarm penuh oleh AlarmJadwal, jadi di sini cukup
+  /// menyegarkan layar.
+  void _handleScheduleReminder(Map<String, String> data) {
+    if (_disposed || _loggingOut) return;
+
+    final kind = data['kind'] ?? '';
+    if (kind == 'now') {
+      if (mounted) setState(() {});
+      return;
+    }
+
+    final message = (data['message'] ?? '').trim();
+    if (message.isEmpty) return;
+
+    // Jangan memotong dialog permintaan atau ucapan lain yang sedang
+    // berjalan: tunda sampai aktivitas itu selesai.
+    if (_requestStage != _RequestStage.idle ||
+        TtsService.instance.isSpeaking ||
+        _announcingSystemMessage ||
+        processing) {
+      _pendingReminderMessage = message;
+      debugPrint('[pengingat] dibawa ke belakang sampai aktivitas selesai');
+      return;
+    }
+
+    unawaited(_announceReminder(message));
+  }
+
+  /// Membacakan pengingat jadwal + bubble, lalu kembali ke mode siap.
+  Future<void> _announceReminder(String message) async {
+    if (_disposed || _loggingOut) return;
+    _announcingSystemMessage = true;
+
+    try {
+      if (mounted) {
+        setState(() {
+          _conversations.insert(0, _Conversation.alert(message));
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+
+      HapticFeedback.mediumImpact();
+      await _speak(message, then: _resumeWake);
+    } finally {
+      _announcingSystemMessage = false;
+      _maybeAnnouncePendingWeather();
+      _maybeAnnouncePendingReadiness();
+      _maybeAnnouncePendingReminder();
+    }
+  }
+
+  /// Membacakan pengingat jadwal yang tertunda kalau semua aktivitas sudah
+  /// selesai.
+  void _maybeAnnouncePendingReminder() {
+    if (_disposed || _loggingOut) return;
+    final message = _pendingReminderMessage;
+    if (message == null) return;
+    if (_requestStage != _RequestStage.idle) return;
+    if (TtsService.instance.isSpeaking || _announcingSystemMessage) return;
+
+    _pendingReminderMessage = null;
+    unawaited(_announceReminder(message));
+  }
+
+  // -----------------------------------------------------------------
+  //  Alur suara: membuat jadwal mandiri
+  // -----------------------------------------------------------------
+
+  Future<void> _startCreateScheduleFlow() async {
+    if (_disposed || _loggingOut || _createStage != _ScheduleCreateStage.idle) {
+      return;
+    }
+    // Hentikan aktivitas suara lain supaya dialog bisa memakai mikrofon dan
+    // pengeras suara tanpa tabrakan.
+    _wakeActive = false;
+    _wakeRestartTimer?.cancel();
+    _listenTimer?.cancel();
+    _createRepromptTimer?.cancel();
+    _afterSpeak = null;
+    await _speech.cancel();
+    if (!mounted) return;
+
+    setState(() {
+      _createStage = _ScheduleCreateStage.title;
+      _createSubmitting = false;
+      _createTitle = '';
+      _createAnchor = null;
+      _createTime = null;
+      _createRepeat = RepeatType.once;
+      _createHeard = '';
+      _createAnswerHandled = false;
+    });
+    HapticFeedback.heavyImpact();
+    await _createAskTitle();
+  }
+
+  Future<void> _createAskTitle() async {
+    await _speak(
+      'Jadwal apa yang ingin Anda buat? Sebutkan nama jadwalnya, misalnya senam pagi.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskDay() async {
+    await _speak(
+      'Kapan jadwalnya? Sebutkan hari, misalnya Senin, atau ucapkan hari ini, '
+      'besok, atau tanggal dengan angkanya.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskTime() async {
+    await _speak(
+      'Pukul berapa jadwalnya? Misalnya jam 7 pagi, atau setengah delapan.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskRepeat() async {
+    await _speak(
+      'Apakah jadwal ini berulang? Katakan sekali saja, setiap hari, atau '
+      'setiap minggu.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskConfirmation() async {
+    final summary = _createSummary();
+    await _speak(
+      '$summary Katakan ya untuk menyimpan, atau tidak untuk mengulang.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskCurrent() async {
+    switch (_createStage) {
+      case _ScheduleCreateStage.title:
+        return _createAskTitle();
+      case _ScheduleCreateStage.day:
+        return _createAskDay();
+      case _ScheduleCreateStage.time:
+        return _createAskTime();
+      case _ScheduleCreateStage.repeat:
+        return _createAskRepeat();
+      case _ScheduleCreateStage.confirm:
+        return _createAskConfirmation();
+      case _ScheduleCreateStage.idle:
+        return;
+    }
+  }
+
+  void _createListen() {
+    if (_disposed || _createStage == _ScheduleCreateStage.idle || _createSubmitting) {
+      return;
+    }
+    _scheduleCreateListen(_postSpeechDelay);
+  }
+
+  void _scheduleCreateListen(Duration delay) {
+    _createRepromptTimer?.cancel();
+    _createRepromptTimer = Timer(delay, () {
+      if (_disposed ||
+          _createStage == _ScheduleCreateStage.idle ||
+          _createSubmitting) {
+        return;
+      }
+      if (TtsService.instance.isSpeaking ||
+          listening ||
+          _startingListen ||
+          _speech.isListening) {
+        _scheduleCreateListen(const Duration(milliseconds: 300));
+        return;
+      }
+      _createHeard = '';
+      _createAnswerHandled = false;
+      _beginListen(wake: false);
+    });
+  }
+
+  Future<void> _onCreateSpeech(String raw) async {
+    if (_disposed ||
+        _createSubmitting ||
+        _createAnswerHandled ||
+        _createStage == _ScheduleCreateStage.idle) {
+      return;
+    }
+    final text = raw.trim();
+    if (text.isEmpty) return;
+    if (_looksLikePromptEcho(text)) {
+      debugPrint('[buat jadwal] abaikan gema prompt: "$text"');
+      return;
+    }
+
+    // Pembatalan dari pengguna.
+    if (_hasAnyPhrase(text, _cancelCreateWords)) {
+      _createAnswerHandled = true;
+      _createRepromptTimer?.cancel();
+      _endOfSpeechTimer?.cancel();
+      await _cancelCreateFlow();
+      return;
+    }
+
+    _createHeard = text;
+
+    switch (_createStage) {
+      case _ScheduleCreateStage.title:
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createNextFromTitle(text);
+        return;
+      case _ScheduleCreateStage.day:
+        final day = parseDayName(text);
+        final date = parseSpokenDate(text);
+        if (day == null && date == null) return;
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createNextFromDay(day, date);
+        return;
+      case _ScheduleCreateStage.time:
+        final t = parseClock(text);
+        if (t == null) return;
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createNextFromTime(t);
+        return;
+      case _ScheduleCreateStage.repeat:
+        final r = parseRepeat(text);
+        if (r == null) return;
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createNextFromRepeat(r);
+        return;
+      case _ScheduleCreateStage.confirm:
+        final saysYes = _hasAnyPhrase(text, _yesWords);
+        final saysNo = _hasAnyPhrase(text, _noWords);
+        if (saysYes == saysNo) return;
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createHandleConfirmation(saysYes);
+        return;
+      case _ScheduleCreateStage.idle:
+        return;
+    }
+  }
+
+  Future<void> _createNextFromTitle(String text) async {
+    _createTitle = text.trim();
+    _createStage = _ScheduleCreateStage.day;
+    await _createAskDay();
+  }
+
+  Future<void> _createNextFromDay(String? dayName, DateTime? date) async {
+    if (dayName != null) {
+      // Hari berikutnya yang bernama sama dijadikan acuan pengulangan.
+      _createAnchor = nextWeekday(dayFull.indexOf(dayName) + 1);
+    } else if (date != null) {
+      _createAnchor = date;
+    }
+    _createStage = _ScheduleCreateStage.time;
+    await _createAskTime();
+  }
+
+  Future<void> _createNextFromTime(TimeOfDay t) async {
+    _createTime = t;
+    _createStage = _ScheduleCreateStage.repeat;
+    await _createAskRepeat();
+  }
+
+  Future<void> _createNextFromRepeat(RepeatType r) async {
+    _createRepeat = r;
+    _createStage = _ScheduleCreateStage.confirm;
+    await _createAskConfirmation();
+  }
+
+  Future<void> _createHandleConfirmation(bool yes) async {
+    if (!yes) {
+      _createStage = _ScheduleCreateStage.title;
+      await _createAskTitle();
+      return;
+    }
+
+    _createSubmitting = true;
+    try {
+      final t = _createTime;
+      if (t == null) {
+        _createResetCreate();
+        await _speak(
+          'Gagal menyimpan jadwal. Waktu jadwal tidak terbaca.',
+          then: _resumeWake,
+        );
+        return;
+      }
+      await ScheduleService.createOwn(
+        title: _createTitle,
+        time: formatTime(t),
+        repeatType: _createRepeat.dbLabel,
+        startDate: _createAnchor ?? dateOnly(DateTime.now()),
+        reminderMinutes: 10,
+      );
+      _createSubmitting = false;
+      final title = _createTitle;
+      _createResetCreate();
+      await _speak('Jadwal $title sudah disimpan.', then: _resumeWake);
+    } catch (e) {
+      _createSubmitting = false;
+      _createResetCreate();
+      final msg = _friendlyError(e);
+      await _speak('Gagal menyimpan jadwal. $msg', then: _resumeWake);
+    }
+  }
+
+  Future<void> _cancelCreateFlow() async {
+    _createResetCreate();
+    await _speak('Baik, pembuatan jadwal dibatalkan.', then: _resumeWake);
+  }
+
+  void _createResetCreate() {
+    _createRepromptTimer?.cancel();
+    _createStage = _ScheduleCreateStage.idle;
+    _createSubmitting = false;
+    _createTitle = '';
+    _createAnchor = null;
+    _createTime = null;
+    _createRepeat = RepeatType.once;
+    _createHeard = '';
+    _createAnswerHandled = false;
+    if (mounted) setState(() {});
+  }
+
+  String _createSummary() {
+    final parts = <String>['Jadwal $_createTitle'];
+    final t = _createTime;
+    if (t != null) parts.add('pukul ${formatTime(t)}');
+    parts.add(_createRepeatSpeech());
+    final a = _createAnchor;
+    if (a != null) parts.add('mulai ${_anchorSpeech(a)}');
+    return parts.join(', ');
+  }
+
+  String _createRepeatSpeech() {
+    switch (_createRepeat) {
+      case RepeatType.daily:
+        return 'setiap hari';
+      case RepeatType.weekly:
+      case RepeatType.weekday:
+        return 'setiap minggu';
+      case RepeatType.once:
+        return 'sekali saja';
+    }
+  }
+
+  String _anchorSpeech(DateTime d) {
+    return 'hari ${dayFull[d.weekday - 1]}, tanggal ${d.day} '
+        '${monthAbbr[d.month - 1]} ${d.year}';
+  }
+
+  Future<void> _handleCreateSpeechEnded() async {
+    if (_disposed || _createStage == _ScheduleCreateStage.idle) return;
+    if (_createAnswerHandled) return;
+
+    // Kalau sempat tertangkap ucapan yang sah, pakai itu dulu.
+    if (_createHeard.isNotEmpty) {
+      await _onCreateSpeech(_createHeard);
+      if (_createAnswerHandled) return;
+    }
+    if (_createSubmitting) return;
+    _createRepromptTimer?.cancel();
+    await _createAskCurrent();
+  }
+
   Future<void> _greet() async {
     if (_greeted || !mounted) return;
     _greeted = true;
@@ -469,6 +1031,10 @@ Future<void> _repeatActivePopup() async {
                     : const Duration(milliseconds: 1200),
               );
             }
+          } else if (_createStage != _ScheduleCreateStage.idle) {
+            // Alur "buat jadwal" aktif: coba pakai ucapan yang sempat
+            // tertangkap dulu sebelum menyerah dan mengulang pertanyaan.
+            _handleCreateSpeechEnded();
           } else if (_requestStage != _RequestStage.idle) {
             // Dialog permintaan aktif: coba pakai ucapan yang sempat
             // tertangkap dulu sebelum menyerah dan mengulang pertanyaan.
@@ -505,6 +1071,13 @@ Future<void> _repeatActivePopup() async {
   Future<void> _handleCommandFailure() async {
     if (_disposed || _loggingOut) return;
     _noMatchRetries = 0;
+    if (_createStage != _ScheduleCreateStage.idle) {
+      await _speak(
+        'Pengenalan suara sedang bermasalah. Silakan coba lagi.',
+        then: _createListen,
+      );
+      return;
+    }
     if (_requestStage != _RequestStage.idle) {
   await _speak(
     'Pengenalan suara sedang bermasalah. Silakan katakan setuju atau tolak.',
@@ -544,6 +1117,12 @@ Future<void> _repeatActivePopup() async {
     // pertanyaan biasa. Kalau pengguna diam, error "no match" dari recognizer
     // yang membatalkan konfirmasi (lihat [_handleCommandNoMatch]).
 
+    if (_createStage != _ScheduleCreateStage.idle) {
+      // Alur "buat jadwal" aktif: pakai ucapan terakhir kalau memang memuat
+      // jawaban yang sah; kalau tidak, ulangi pertanyaan tahap itu.
+      _handleCreateSpeechEnded();
+      return;
+    }
     if (_requestStage != _RequestStage.idle) {
       // Dialog permintaan aktif: pakai ucapan terakhir kalau memang memuat
       // pilihan; kalau tidak, dengarkan lagi (tombol tetap bisa dipakai).
@@ -886,6 +1465,10 @@ Future<void> _repeatActivePopup() async {
       _resumeWake();
       return;
     }
+    if (_createStage != _ScheduleCreateStage.idle) {
+      await _createAskCurrent();
+      return;
+    }
     if (_requestStage != _RequestStage.idle) {
       await _repeatUnclearAnswer();
       return;
@@ -1036,6 +1619,18 @@ Future<void> _repeatActivePopup() async {
     await _handleRequestAnswer(text);
     return;
   }
+    if (_createStage != _ScheduleCreateStage.idle) {
+      if (_isRepeatPopupCommand(text)) {
+        await _repeatActivePopup();
+        return;
+      }
+      await _onCreateSpeech(text);
+      return;
+    }
+    if (_isCreateScheduleCommand(text)) {
+      await _startCreateScheduleFlow();
+      return;
+    }
     if (_lastWeatherAlertText != null && _isWeatherRepeatCommand(text)) {
       await _announceWeatherAlert(_lastWeatherAlertText!, showInChat: false);
       return;
@@ -1267,6 +1862,7 @@ Future<void> _repeatActivePopup() async {
     WidgetsBinding.instance.removeObserver(this);
     _requestPollTimer?.cancel();
     _requestRepromptTimer?.cancel();
+    _createRepromptTimer?.cancel();
     _pushSubscription?.cancel();
     TtsService.instance.speaking.removeListener(_onSpeakingChanged);
     _wakeRestartTimer?.cancel();
@@ -2170,6 +2766,16 @@ class _Conversation {
 /// decide  = menanyakan "setuju" atau "tolak".
 /// confirm = menanyakan "yakin?" sebelum jawaban dikirim.
 enum _RequestStage { idle, decide, confirm }
+
+/// Tahap alur suara "buat jadwal" yang sedang berjalan.
+///
+/// idle     = tidak ada alur pembuatan.
+/// title    = menanyakan nama jadwal.
+/// day      = menanyakan hari/tanggal acuan.
+/// time     = menanyakan jam.
+/// repeat   = menanyakan pengulangan.
+/// confirm  = membacakan ringkasan lalu menanyakan ya/tidak.
+enum _ScheduleCreateStage { idle, title, day, time, repeat, confirm }
 
 /// Overlay layar penuh untuk dialog permintaan tautan.
 ///

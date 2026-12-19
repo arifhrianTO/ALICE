@@ -256,3 +256,71 @@ func (h *Handler) notifyNewRequest(ctx context.Context, requestID string) {
 		}
 	}()
 }
+
+// buildOwnBody menyusun isi push perubahan jadwal mandiri untuk pendamping.
+// Dipakai saat tunanetra menambah, mengubah, atau menghapus jadwal sendiri.
+func buildOwnBody(name, action, title, time, repeat string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Tunanetra"
+	}
+	clock := clockText(time)
+	suffix := repeatPhrase(repeat)
+
+	at := ""
+	if clock != "" {
+		at = " pukul " + clock
+	}
+
+	switch action {
+	case ActionUbah:
+		return fmt.Sprintf("%s mengubah jadwal menjadi %s%s%s.", name, title, at, suffix)
+	case ActionHapus:
+		if title == "" {
+			return fmt.Sprintf("%s menghapus sebuah jadwal%s%s.", name, at, suffix)
+		}
+		return fmt.Sprintf("%s menghapus jadwal %s%s%s.", name, title, at, suffix)
+	default:
+		return fmt.Sprintf("%s menambah jadwal %s%s%s.", name, title, at, suffix)
+	}
+}
+
+// notifyOwnChanged memberi tahu semua pendamping terhubung bahwa tunanetra
+// menambah/mengubah/menghapus jadwal mandirinya. Dijalankan di goroutine
+// terpisah tanpa pembatalan dari context HTTP; kegagalan hanya dicatat.
+func (h *Handler) notifyOwnChanged(ctx context.Context, tunanetraID, action, title, clockTime, repeatType, day, startDate string) {
+	if h.notifier == nil {
+		return
+	}
+	base := context.WithoutCancel(ctx)
+	go func() {
+		sendCtx, cancel := context.WithTimeout(base, 10*time.Second)
+		defer cancel()
+
+		companions, err := h.repo.ListConnectedCompanions(sendCtx, tunanetraID)
+		if err != nil {
+			log.Printf("[jadwal] gagal mengambil pendamping terhubung %s: %v", tunanetraID, err)
+			return
+		}
+		if len(companions) == 0 {
+			return
+		}
+
+		name, err := h.repo.TunanetraName(sendCtx, tunanetraID)
+		if err != nil {
+			log.Printf("[jadwal] gagal mengambil nama tunanetra %s: %v", tunanetraID, err)
+			return
+		}
+
+		body := buildOwnBody(name, action, title, clockTime, repeatText(repeatType, day, startDate))
+		data := map[string]string{
+			"type":   "schedule_own_changed",
+			"action": action,
+		}
+		for _, cid := range companions {
+			if err := h.notifier.NotifyUser(sendCtx, cid, "Jadwal Tunanetra", body, data); err != nil {
+				log.Printf("[jadwal] gagal mengirim notifikasi jadwal ke %s: %v", cid, err)
+			}
+		}
+	}()
+}

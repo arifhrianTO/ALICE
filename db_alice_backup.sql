@@ -272,7 +272,8 @@ CREATE TABLE public.schedule (
     "time" time without time zone NOT NULL,
     day public.day_enum,
     start_date date,
-    reminder_minutes smallint DEFAULT 10 NOT NULL
+    reminder_minutes smallint DEFAULT 10 NOT NULL,
+    created_by public.user_role DEFAULT 'pendamping'::public.user_role NOT NULL
 );
 
 

@@ -426,7 +426,7 @@ class _LocationCard extends StatelessWidget {
   }
 }
 
-/// Kolom status di bawah peta: hijau "Online", abu-abu bila tidak online.
+/// Kolom status di bawah peta: hijau "Aktif", abu-abu "Nonaktif".
 class _OnlineStatusBar extends StatelessWidget {
   final bool online;
   final String? label;
@@ -449,7 +449,7 @@ class _OnlineStatusBar extends StatelessWidget {
         border: Border.all(color: border),
       ),
       child: Text(
-        label ?? (online ? 'Online' : 'Offline'),
+        label ?? (online ? 'Aktif' : 'Nonaktif'),
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,

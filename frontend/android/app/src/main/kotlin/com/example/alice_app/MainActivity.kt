@@ -1,15 +1,23 @@
 package com.example.alice_app
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val DEVICE_CHANNEL = "alice/device"
+        private const val NOTIFICATION_CHANNEL_ID = "alice_notifications"
+        private const val NOTIFICATION_CHANNEL_NAME = "Notifikasi ALICE"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 

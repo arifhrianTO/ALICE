@@ -82,7 +82,7 @@ class _BottomBarState extends State<AppBottomBar> {
                   ),
                   _NavItem(
                     icon: Icons.person_rounded,
-                    label: 'Profile',
+                    label: 'Profil',
                     selected: widget.selectedIndex == 4,
                     onTap: () => widget.onTap(4),
                   ),
