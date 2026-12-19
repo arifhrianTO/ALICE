@@ -34,12 +34,13 @@ func Auth(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		const query = `
-			SELECT user_id
-			FROM "session"
-			WHERE session_token = $1 AND expired_at > CURRENT_TIMESTAMP`
+			SELECT s.user_id, u.role::text
+			FROM "session" s
+			JOIN "user" u ON u.user_id = s.user_id
+			WHERE s.session_token = $1 AND s.expired_at > CURRENT_TIMESTAMP`
 
-		var userID string
-		err := db.QueryRow(c.Request.Context(), query, token).Scan(&userID)
+		var userID, role string
+		err := db.QueryRow(c.Request.Context(), query, token).Scan(&userID, &role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, response.Fail("sesi tidak valid atau sudah kedaluwarsa"))
 			return
@@ -51,6 +52,7 @@ func Auth(db *pgxpool.Pool) gin.HandlerFunc {
 		}
 
 		c.Set("user_id", userID)
+		c.Set("user_role", role)
 		c.Next()
 	}
 }

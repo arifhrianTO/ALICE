@@ -278,7 +278,7 @@ Schedule _fromSchedule(ScheduleRecord r) => Schedule(
   date: _parseStartDate(r.startDate, r.day),
   reminderMinutes: r.reminderMinutes,
   status: ScheduleStatus.approved,
-  createdBy: 'Pendamping',
+  createdBy: r.createdBy == 'tunanetra' ? 'Tunanetra' : 'Pendamping',
 );
 
 Schedule _fromRequest(ScheduleRequestRecord r) => Schedule(

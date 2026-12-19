@@ -235,6 +235,11 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 			protected.GET("/tunanetra/search", tunanetraSearch.Search)
 
 			protected.GET("/schedules", scheduleHandler.ListSchedules)
+			// Jadwal mandiri tunanetra: buat/ubah/hapus langsung tanpa
+			// pengajuan. Hanya akun berperan tunanetra yang boleh.
+			protected.POST("/schedules", scheduleHandler.CreateOwn)
+			protected.PUT("/schedules/:id", scheduleHandler.UpdateOwn)
+			protected.DELETE("/schedules/:id", scheduleHandler.DeleteOwn)
 			protected.GET("/schedule-requests", scheduleHandler.ListRequests)
 			protected.POST("/schedule-requests", scheduleHandler.CreateRequest)
 			protected.GET("/schedule-requests/incoming", scheduleHandler.Incoming)

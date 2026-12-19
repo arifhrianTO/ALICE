@@ -109,11 +109,11 @@ class MonitoringService {
           Uri.parse('${ApiConfig.baseUrl}/api/monitoring/me'),
           headers: await _headers(),
           body: jsonEncode({
-            if (latitude != null) 'latitude': latitude,
-            if (longitude != null) 'longitude': longitude,
-            if (address != null) 'address': address,
-            if (batteryLevel != null) 'battery_level': batteryLevel,
-            if (temperature != null) 'temperature': temperature,
+            'latitude': ?latitude,
+            'longitude': ?longitude,
+            'address': ?address,
+            'battery_level': ?batteryLevel,
+            'temperature': ?temperature,
           }),
         )
         .timeout(_timeout);

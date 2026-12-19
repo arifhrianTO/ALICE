@@ -22,6 +22,7 @@ class ScheduleRecord {
   final String? day;
   final String? startDate;
   final int reminderMinutes;
+  final String createdBy;
 
   const ScheduleRecord({
     required this.id,
@@ -33,6 +34,7 @@ class ScheduleRecord {
     this.day,
     this.startDate,
     this.reminderMinutes = 10,
+    this.createdBy = 'pendamping',
   });
 
   factory ScheduleRecord.fromJson(Map<String, dynamic> j) =>
@@ -46,6 +48,7 @@ class ScheduleRecord {
         day: j['day']?.toString(),
         startDate: j['start_date']?.toString(),
         reminderMinutes: _toInt(j['reminder_minutes']) ?? 10,
+        createdBy: (j['created_by'] ?? 'pendamping').toString(),
       );
 }
 
@@ -220,11 +223,11 @@ class ScheduleService {
         'action': 'Tambah',
         'title': title,
         'time': time,
-        if (description != null) 'description': description,
-        if (repeatType != null) 'repeat_type': repeatType,
-        if (day != null) 'day': day,
+        'description': ?description,
+        'repeat_type': ?repeatType,
+        'day': ?day,
         if (startDate != null) 'start_date': formatDate(startDate),
-        if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
+        'reminder_minutes': ?reminderMinutes,
       });
 
   static Future<void> submitEdit({
@@ -242,13 +245,13 @@ class ScheduleService {
         'tunanetra_id': tunanetraId,
         'action': 'Ubah',
         'schedule_id': scheduleId,
-        if (title != null) 'title': title,
-        if (description != null) 'description': description,
-        if (time != null) 'time': time,
-        if (repeatType != null) 'repeat_type': repeatType,
-        if (day != null) 'day': day,
+        'title': ?title,
+        'description': ?description,
+        'time': ?time,
+        'repeat_type': ?repeatType,
+        'day': ?day,
         if (startDate != null) 'start_date': formatDate(startDate),
-        if (reminderMinutes != null) 'reminder_minutes': reminderMinutes,
+        'reminder_minutes': ?reminderMinutes,
       });
 
   static Future<void> submitDelete({
@@ -276,6 +279,71 @@ class ScheduleService {
     final res = await http
         .delete(_uri('/schedule-requests/$requestId'),
             headers: await _headers())
+        .timeout(_timeout);
+    _check(res, _decode(res));
+  }
+
+  // -------------------------------------------------------------------
+  // Jadwal mandiri tunanetra (langsung berlaku, tanpa pengajuan)
+  // -------------------------------------------------------------------
+
+  static Future<String> createOwn({
+    required String title,
+    required String time,
+    String? repeatType,
+    String? day,
+    DateTime? startDate,
+    int? reminderMinutes,
+  }) async {
+    final res = await http
+        .post(
+          _uri('/schedules'),
+          headers: await _headers(),
+          body: jsonEncode({
+            'title': title,
+            'time': time,
+            'repeat_type': ?repeatType,
+            'day': ?day,
+            if (startDate != null) 'start_date': formatDate(startDate),
+            'reminder_minutes': ?reminderMinutes,
+          }),
+        )
+        .timeout(_timeout);
+    final body = _decode(res);
+    _check(res, body);
+    final data = body['data'];
+    return data is Map<String, dynamic> ? (data['id']?.toString() ?? '') : '';
+  }
+
+  static Future<void> updateOwn({
+    required String scheduleId,
+    required String title,
+    required String time,
+    String? repeatType,
+    String? day,
+    DateTime? startDate,
+    int? reminderMinutes,
+  }) async {
+    final res = await http
+        .put(
+          _uri('/schedules/$scheduleId'),
+          headers: await _headers(),
+          body: jsonEncode({
+            'title': title,
+            'time': time,
+            'repeat_type': ?repeatType,
+            'day': ?day,
+            if (startDate != null) 'start_date': formatDate(startDate),
+            'reminder_minutes': ?reminderMinutes,
+          }),
+        )
+        .timeout(_timeout);
+    _check(res, _decode(res));
+  }
+
+  static Future<void> deleteOwn(String scheduleId) async {
+    final res = await http
+        .delete(_uri('/schedules/$scheduleId'), headers: await _headers())
         .timeout(_timeout);
     _check(res, _decode(res));
   }

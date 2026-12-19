@@ -182,6 +182,10 @@ func (f *fakeUsers) UpdateProfile(context.Context, string, string, *string, *str
 	return nil
 }
 
+func (f *fakeUsers) SetPhotoURL(context.Context, string, *string) error {
+	return nil
+}
+
 // notifyCall merekam satu panggilan NotifyUser untuk diperiksa.
 type notifyCall struct {
 	userID string
