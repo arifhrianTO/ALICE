@@ -51,6 +51,7 @@ dependencies:
   battery_plus: ^7.1.2
   image_picker: ^1.2.4
   audioplayers: ^6.0.0
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   flutter_test:

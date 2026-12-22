@@ -16,6 +16,8 @@ import 'features/pendamping/koneksi/koneksi_page.dart';
 import 'features/pendamping/koneksi/tautkan_tunanetra_page.dart';
 import 'features/pendamping/profile/profile_page.dart';
 import 'features/pendamping/widgets/bottom_bar.dart';
+import 'core/alarm_notifier.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 
 Future<void> main() async {
   // Firebase butuh pengikatan Flutter sebelum dipakai.
@@ -23,6 +25,7 @@ Future<void> main() async {
 
   // Kegagalan di sini tidak menghentikan aplikasi: lihat NotificationService.
   await NotificationService.init();
+  FirebaseMessaging.onBackgroundMessage(alarmBackgroundHandler);
   AlarmJadwal.init();
 
   // Facebook SDK berbasis JavaScript/WebView perlu diinisialisasi lebih

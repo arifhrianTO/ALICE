@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -16,6 +18,8 @@ class MainActivity : FlutterActivity() {
         private const val DEVICE_CHANNEL = "alice/device"
         private const val NOTIFICATION_CHANNEL_ID = "alice_notifications"
         private const val NOTIFICATION_CHANNEL_NAME = "Notifikasi ALICE"
+        private const val ALARM_CHANNEL_ID = "schedule_reminder"
+        private const val ALARM_CHANNEL_NAME = "Pengingat Jadwal"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -63,11 +67,13 @@ class MainActivity : FlutterActivity() {
     ///
     /// Android 8+ mewajibkan setiap notifikasi punya channel. Dengan satu
     /// channel, pengguna hanya perlu mengatur satu saklar "Notifikasi ALICE".
-    private fun ensureNotificationChannel() {
+        private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
+
+        // Kanal umum (cuaca, info)
+        val general = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
             NOTIFICATION_CHANNEL_NAME,
             NotificationManager.IMPORTANCE_HIGH
@@ -76,7 +82,28 @@ class MainActivity : FlutterActivity() {
             enableVibration(true)
             setShowBadge(true)
         }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(general)
+
+        // Kanal pengingat/alarm jadwal (ID harus sama dengan di fcm.go)
+        val soundUri = Uri.parse("android.resource://$packageName/raw/reminder_sound")
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        val reminder = NotificationChannel(
+            ALARM_CHANNEL_ID,
+            ALARM_CHANNEL_NAME,
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Pengingat dan alarm jadwal"
+            setSound(soundUri, attrs)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 500, 300, 500, 300, 500)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            setBypassDnd(true)
+        }
+        manager.createNotificationChannel(reminder)
     }
 
     /// Status notifikasi yang dipakai WeatherReadinessService.
@@ -97,8 +124,10 @@ class MainActivity : FlutterActivity() {
             // Sebelum Android 8 tidak ada channel.
             true
         } else {
-            val channel = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID)
-            channel != null && channel.importance != NotificationManager.IMPORTANCE_NONE
+            val general = manager.getNotificationChannel(NOTIFICATION_CHANNEL_ID)
+            val reminder = manager.getNotificationChannel(ALARM_CHANNEL_ID)
+            general != null && general.importance != NotificationManager.IMPORTANCE_NONE &&
+            reminder != null && reminder.importance != NotificationManager.IMPORTANCE_NONE
         }
 
         return mapOf(

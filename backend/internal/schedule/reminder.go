@@ -93,9 +93,13 @@ func (r *Reminder) tick(ctx context.Context, now time.Time) {
 		}
 
 		body := buildReminderBody(d.Schedule, d.Kind, left)
+				title := "Pengingat Jadwal"
+		if d.Kind == ReminderNow {
+			title = "Jadwal Sedang Berlangsung"
+		}
 		sendCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		err = r.notifier.NotifyUser(sendCtx, d.Schedule.TunanetraID,
-			"Pengingat Jadwal", body, map[string]string{
+		title, body, map[string]string{
 				"type":             "schedule_reminder",
 				"kind":             d.Kind,
 				"schedule_id":      d.Schedule.ID,
