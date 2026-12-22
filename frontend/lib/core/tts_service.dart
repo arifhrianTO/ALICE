@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import '../features/alarm/alarm_jadwal.dart';
 
 
 /// Bungkus widget dengan [NoSpeak] kalau teks di dalamnya TIDAK ingin
@@ -13,13 +14,40 @@ class NoSpeak extends StatelessWidget {
 }
 
 class TtsService {
-  TtsService._();
+      TtsService._() {
+    AlarmJadwal.aktif.addListener(() {
+      if (AlarmJadwal.aktif.value) {
+        // Alarm mulai: simpan yang sedang dibaca, lalu hentikan.
+        if (_sedangText != null) {
+          _tertundaText = _sedangText;
+          _tertundaLang = _sedangLang;
+        }
+        stop();
+      } else {
+        // Alarm mati: bacakan lagi yang tertunda.
+        final t = _tertundaText;
+        final l = _tertundaLang;
+        _tertundaText = null;
+        if (t != null) {
+          Future<void>.delayed(
+            const Duration(milliseconds: 1500),
+            () => speak(t, language: l),
+          );
+        }
+      }
+    });
+  }
   static final TtsService instance = TtsService._();
 
   final FlutterTts _tts = FlutterTts();
   bool _ready = false;
   int _speakId = 0;
   String? _lang; // bahasa yang sedang aktif di engine
+
+  String? _sedangText;
+  String _sedangLang = 'id-ID';
+  String? _tertundaText;
+  String _tertundaLang = 'id-ID';
 
   /// Bernilai true selama ALICE sedang membacakan suara.
   final ValueNotifier<bool> speaking = ValueNotifier<bool>(false);
@@ -46,10 +74,23 @@ class TtsService {
 
   /// Membacakan string biasa. Tidak pernah melempar error.
   /// [language] contoh: 'id-ID' (Indonesia, default) atau 'en-US' (Inggris).
-  Future<void> speak(String text, {String language = 'id-ID'}) async {
+    Future<void> speak(String text, {String language = 'id-ID'}) async {
+    if (AlarmJadwal.aktif.value) {
+      // Alarm aktif: simpan, dibacakan setelah alarm dimatikan.
+      _tertundaText = text;
+      _tertundaLang = language;
+      return;
+    }
     final id = ++_speakId;
+    _sedangText = text;
+    _sedangLang = language;
     try {
       await init();
+      if (AlarmJadwal.aktif.value) {
+        _tertundaText = text;
+        _tertundaLang = language;
+        return;
+      }
       await _tts.stop();
       if (_lang != language) {
         final ok = await _tts.setLanguage(language);
@@ -63,12 +104,16 @@ class TtsService {
     } catch (e) {
       debugPrint('TTS speak error: $e');
     } finally {
-      if (id == _speakId) speaking.value = false;
+      if (id == _speakId) {
+        speaking.value = false;
+        _sedangText = null;
+      }
     }
   }
 
-  Future<void> stop() async {
+    Future<void> stop() async {
     _speakId++;
+    _sedangText = null;
     speaking.value = false;
     try {
       await _tts.stop();

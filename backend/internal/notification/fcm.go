@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
@@ -63,23 +64,14 @@ func NewFCMSender(ctx context.Context, credentialsFile string) (Sender, error) {
 // pendamping tunanetra, keterlambatan beberapa menit bisa berarti
 // kehilangan momen penting.
 func (s *fcmSender) Send(ctx context.Context, token, title, body string, data map[string]string) error {
-	 // Semua notifikasi memakai kanal dan suara yang sama.
-	androidNotification := &messaging.AndroidNotification{
-		ChannelID: reminderChannelID,
-		Sound:     reminderSound,
-	}
-
+	ttl := 2 * time.Minute // alarm yang telat lebih dari 2 menit tidak berguna
 
 	msg := &messaging.Message{
 		Token: token,
-		Notification: &messaging.Notification{
-			Title: title,
-			Body:  body,
-		},
-		Data: data,
+		Data:  data,
 		Android: &messaging.AndroidConfig{
-			Priority:     "high",
-			Notification: androidNotification,
+			Priority: "high",
+			TTL:      &ttl,
 		},
 		APNS: &messaging.APNSConfig{
 			Payload: &messaging.APNSPayload{
@@ -88,10 +80,21 @@ func (s *fcmSender) Send(ctx context.Context, token, title, body string, data ma
 		},
 	}
 
+	// Alarm jam tepat: data-only, supaya aplikasi yang dibangunkan dan
+	// membunyikan alarm sendiri. Pesan lain tetap memakai notifikasi biasa.
+	isAlarm := data["type"] == "schedule_reminder" && data["kind"] == "now"
+	if !isAlarm {
+		msg.Notification = &messaging.Notification{Title: title, Body: body}
+		msg.Android.Notification = &messaging.AndroidNotification{
+			ChannelID: reminderChannelID,
+			Sound:     reminderSound,
+		}
+	}
+
 	if _, err := s.client.Send(ctx, msg); err != nil {
-    return fmt.Errorf("kirim FCM: %w", err)
-}
-return nil
+		return fmt.Errorf("kirim FCM: %w", err)
+	}
+	return nil
 }
 
 // IsUnregistered menjawab apakah error berarti token sudah mati.

@@ -268,22 +268,39 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     'gak',
     'enggak',
   ];
-  static const _cancelCreateWords = [
+    static const _cancelCreateWords = [
     'batal',
     'batalkan',
     'tidak jadi',
+    'gak jadi',
+    'gajadi',
+    'ga jadi',
+    'nggak jadi',
+    'enggak jadi',
     'cancel',
     'hentikan',
     'jangan jadi',
+    'tidak usah',
+    'gak usah',
+    'sudah tidak jadi',
   ];
   static const _createScheduleCommands = [
     'buat jadwal',
+    'buatkan jadwal',
+    'buatin jadwal',
+    'bikin jadwal',
+    'bikinin jadwal',
     'tambah jadwal',
+    'tambahkan jadwal',
     'membuat jadwal',
     'jadwal baru',
+    'mau buat jadwal',
+    'ingin buat jadwal',
+    'saya mau buat jadwal baru',
     'catat jadwal',
-    'jadwal pribadi',
     'catatkan jadwal',
+    'jadwal pribadi',
+    'jadwal mandiri',
   ];
   static const _editScheduleCommands = [
     'ubah jadwal',
@@ -302,8 +319,24 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   ];
 
   /// Apakah ucapan ini meminta memulai alur pembuatan jadwal.
-  bool _isCreateScheduleCommand(String text) =>
-      _hasAnyPhrase(text, _createScheduleCommands);
+    static const _createVerbs = [
+    'buat', 'buatin', 'buatkan', 'buatkanlah', 'membuat', 'bikin', 'bikinin',
+    'bikinkan', 'tambah', 'tambahkan', 'tambahin', 'catat', 'catatkan',
+    'catetin', 'tuliskan',
+  ];
+
+  bool _isCreateScheduleCommand(String text) {
+    if (_hasAnyPhrase(text, _createScheduleCommands)) return true;
+
+    // Kata kerja + "jadwal" boleh dipisah kata lain, mis. "buatin saya jadwal".
+    // Kalau kalimat memuat ubah/hapus, biarkan alur itu yang menangani.
+    final words = _normalize(text).split(' ');
+    final hasJadwal = words.any((w) => w == 'jadwal' || w == 'jadwalnya');
+    final hasVerb = words.any(_createVerbs.contains);
+    final isEditOrDelete = _hasAnyPhrase(text, _editScheduleCommands) ||
+        _hasAnyPhrase(text, _deleteScheduleCommands);
+    return hasJadwal && hasVerb && !isEditOrDelete;
+  }
 
   /// Apakah ucapan ini meminta mengubah / menghapus jadwal.
   bool _isEditScheduleCommand(String text) =>
@@ -896,7 +929,11 @@ Future<void> _repeatActivePopup() async {
         if (saysYes == saysNo) return;
         _createAnswerHandled = true;
         _createRepromptTimer?.cancel();
-        await _createHandleConfirmation(saysYes);
+                if (saysYes) {
+          await _createHandleConfirmation(true);
+        } else {
+          await _cancelCreateFlow();
+        }
         return;
       case _ScheduleCreateStage.idle:
         return;
@@ -2260,6 +2297,11 @@ Future<void> _repeatActivePopup() async {
         return;
       }
       await _onEditSpeech(text);
+      return;
+    }
+    if (_hasAnyPhrase(text, _cancelCreateWords)) {
+      _wakeActive = true;
+      await _speak('Baik, tidak jadi.', then: _resumeWake);
       return;
     }
     if (_isEditScheduleCommand(text)) {
