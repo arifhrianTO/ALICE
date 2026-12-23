@@ -34,7 +34,7 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
-  http: ^1.6.0
+  http: ^1.7.0
   flutter_svg: ^2.0.10
   shared_preferences: ^2.2.2
   flutter_map: ^8.3.2
@@ -88,6 +88,22 @@ flutter:
     - assets/icons/logo+text.png
     - assets/icons/delete.png
     - assets/sounds/reminder_sound.mp3
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Inter-Black.ttf
+          weight: 900
 
   # To add assets to your application, add an assets section, like this:
   # assets:

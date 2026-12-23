@@ -166,6 +166,11 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   String _createHeard = '';
   bool _createAnswerHandled = false;
 
+  /// Id jadwal lama yang bertabrakan (judul sama di hari yang sama) saat
+  /// membuat jadwal mandiri. Dipakai untuk alur "buat di hari lain / hapus
+  /// jadwal lama".
+  List<String> _createConflictIds = const [];
+
   // --- Alur suara "ubah / hapus jadwal" (jadwal mandiri tunanetra) ---
   Timer? _editRepromptTimer;
   _ScheduleEditStage _editStage = _ScheduleEditStage.idle;
@@ -213,6 +218,11 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Tanpa jeda ini, mikrofon langsung menangkap ekor suara TTS perangkat
   /// sendiri ("gema") dan bisa salah mengira itu jawaban pengguna.
   static const Duration _postSpeechDelay = Duration(milliseconds: 300);
+
+  /// Jeda ekstra sebelum ALICE bicara saat pembaca layar sistem (TalkBack)
+  /// aktif, supaya suara TalkBack sempat membacakan elemen UI dulu dan tidak
+  /// bertabrakan dengan suara ALICE.
+  static const Duration _talkBackGuardDelay = Duration(milliseconds: 1200);
 
   /// Jarak minimum antar-getaran saat pengguna berbicara.
   static const Duration _userSpeechHapticGap = Duration(milliseconds: 350);
@@ -283,6 +293,23 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     'tidak usah',
     'gak usah',
     'sudah tidak jadi',
+  ];
+  static const _differentDayWords = [
+    'hari lain',
+    'hari berbeda',
+    'pindah hari',
+    'lain hari',
+    'ubah hari',
+    'ganti hari',
+  ];
+  static const _deleteOldWords = [
+    'hapus yang lama',
+    'hapus jadwal lama',
+    'hapus lama',
+    'ganti yang lama',
+    'timpa',
+    'overwrite',
+    'hapus',
   ];
   static const _createScheduleCommands = [
     'buat jadwal',
@@ -782,6 +809,7 @@ Future<void> _repeatActivePopup() async {
       _createRepeat = RepeatType.once;
       _createHeard = '';
       _createAnswerHandled = false;
+      _createConflictIds = const [];
     });
     HapticFeedback.heavyImpact();
     await _createAskTitle();
@@ -837,6 +865,10 @@ Future<void> _repeatActivePopup() async {
         return _createAskRepeat();
       case _ScheduleCreateStage.confirm:
         return _createAskConfirmation();
+      case _ScheduleCreateStage.duplicateChoice:
+        return _createAskDuplicateChoice();
+      case _ScheduleCreateStage.duplicateDay:
+        return _createAskDuplicateDay();
       case _ScheduleCreateStage.idle:
         return;
     }
@@ -935,6 +967,17 @@ Future<void> _repeatActivePopup() async {
           await _cancelCreateFlow();
         }
         return;
+      case _ScheduleCreateStage.duplicateChoice:
+        await _createHandleDuplicateChoice(text);
+        return;
+      case _ScheduleCreateStage.duplicateDay:
+        final day = parseDayName(text);
+        final date = parseSpokenDate(text);
+        if (day == null && date == null) return;
+        _createAnswerHandled = true;
+        _createRepromptTimer?.cancel();
+        await _createDuplicatePickDay(day, date);
+        return;
       case _ScheduleCreateStage.idle:
         return;
     }
@@ -976,17 +1019,166 @@ Future<void> _repeatActivePopup() async {
       return;
     }
 
+    // Cek duplikat dulu: jadwal bernama sama yang juga terjadi pada hari
+    // acuan jadwal baru. Kalau ada, sistem bertanya dulu sebelum menyimpan.
+    List<ScheduleRecord> items;
+    try {
+      items = await ScheduleService.fetchSchedules();
+    } catch (e) {
+      await _speak(
+        'Gagal memeriksa jadwal yang sudah ada. ${_friendlyError(e)}. '
+        'Katakan ya untuk mencoba lagi.',
+        then: _createListen,
+      );
+      return;
+    }
+    if (_disposed || _loggingOut) return;
+
+    final conflicts = _createFindConflicts(
+      items,
+      _createTitle,
+      _createAnchor ?? dateOnly(DateTime.now()),
+    );
+    if (conflicts.isNotEmpty) {
+      _createConflictIds = conflicts;
+      _createStage = _ScheduleCreateStage.duplicateChoice;
+      await _createAskDuplicateChoice();
+      return;
+    }
+
+    await _createSaveNewSchedule();
+  }
+
+  /// Mencari jadwal dengan judul sama yang terjadi pada tanggal [day].
+  /// Mengembalikan id jadwal lama yang bertabrakan (bisa kosong).
+  List<String> _createFindConflicts(
+    List<ScheduleRecord> items,
+    String title,
+    DateTime day,
+  ) {
+    final target = title.trim().toLowerCase();
+    final conflicts = <String>[];
+    for (final s in items) {
+      if (s.title.trim().toLowerCase() != target) continue;
+      if (!_recordOccursOn(s, day)) continue;
+      conflicts.add(s.id);
+    }
+    return conflicts;
+  }
+
+  /// Apakah jadwal (dari server) terjadi pada tanggal [day].
+  bool _recordOccursOn(ScheduleRecord s, DateTime day) {
+    final d = dateOnly(day);
+    final start = s.startDate == null ? null : DateTime.tryParse(s.startDate!);
+    final weekday = s.day == null ? -1 : dayFull.indexOf(s.day!) + 1;
+
+    switch (s.repeatType) {
+      case 'Setiap hari':
+        return true;
+      case 'Setiap minggu':
+        if (start != null) {
+          return !d.isBefore(dateOnly(start)) && d.weekday == start.weekday;
+        }
+        return weekday > 0 && d.weekday == weekday;
+      default: // 'Tidak berulang'
+        return start != null && d == dateOnly(start);
+    }
+  }
+
+  Future<void> _createAskDuplicateChoice() async {
+    await _speak(
+      'Sudah ada jadwal bernama $_createTitle pada hari yang sama. '
+      'Ingin membuatnya di hari yang lain, atau menghapus jadwal yang lama? '
+      'Katakan hari lain, atau hapus jadwal lama.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createAskDuplicateDay() async {
+    await _speak(
+      'Mau pindah ke hari apa? Sebutkan harinya, misalnya Senin, atau '
+      'ucapkan hari ini, besok, atau tanggal dengan angkanya.',
+      then: _createListen,
+    );
+  }
+
+  Future<void> _createHandleDuplicateChoice(String text) async {
+    if (_hasAnyPhrase(text, _differentDayWords)) {
+      _createAnswerHandled = true;
+      _createRepromptTimer?.cancel();
+      _createStage = _ScheduleCreateStage.duplicateDay;
+      await _createAskDuplicateDay();
+      return;
+    }
+    if (_hasAnyPhrase(text, _deleteOldWords)) {
+      _createAnswerHandled = true;
+      _createRepromptTimer?.cancel();
+      await _createDeleteOldAndSave();
+      return;
+    }
+  }
+
+  /// Menghapus semua jadwal lama yang bertabrakan, lalu menyimpan jadwal baru.
+  Future<void> _createDeleteOldAndSave() async {
     _createSubmitting = true;
     try {
-      final t = _createTime;
-      if (t == null) {
-        _createResetCreate();
-        await _speak(
-          'Gagal menyimpan jadwal. Waktu jadwal tidak terbaca.',
-          then: _resumeWake,
-        );
+      for (final id in _createConflictIds) {
+        await ScheduleService.deleteOwn(id);
+      }
+      _createSubmitting = false;
+      final title = _createTitle;
+      final msg = await _createSaveNow();
+      if (msg != null) {
+        await _speak(msg, then: _resumeWake);
         return;
       }
+      await _speak(
+        'Jadwal $title sudah disimpan. Jadwal lama yang sama sudah dihapus.',
+        then: _resumeWake,
+      );
+    } catch (e) {
+      _createSubmitting = false;
+      _createResetCreate();
+      await _speak(
+        'Gagal menyimpan jadwal. ${_friendlyError(e)}',
+        then: _resumeWake,
+      );
+    }
+  }
+
+  /// Memilih hari baru untuk jadwal duplikat, lalu menyimpannya di hari itu.
+  Future<void> _createDuplicatePickDay(String? dayName, DateTime? date) async {
+    if (dayName != null) {
+      _createAnchor = nextWeekday(dayFull.indexOf(dayName) + 1);
+    } else if (date != null) {
+      _createAnchor = date;
+    }
+    _createSubmitting = true;
+    final title = _createTitle;
+    final a = _createAnchor ?? dateOnly(DateTime.now());
+    final msg = await _createSaveNow();
+    if (msg != null) {
+      await _speak(msg, then: _resumeWake);
+      return;
+    }
+    await _speak(
+      'Jadwal $title sudah disimpan untuk ${_anchorSpeech(a)}.',
+      then: _resumeWake,
+    );
+  }
+
+  /// Menyimpan jadwal mandiri sekarang. Mengembalikan pesan gagal kalau
+  /// gagal (state sudah di-reset), atau null kalau berhasil (state sudah
+  /// di-reset). Memakai [_createTitle], [_createTime], [_createRepeat],
+  /// [_createAnchor] yang sudah diisi.
+  Future<String?> _createSaveNow() async {
+    final t = _createTime;
+    if (t == null) {
+      _createSubmitting = false;
+      _createResetCreate();
+      return 'Gagal menyimpan jadwal. Waktu jadwal tidak terbaca.';
+    }
+    try {
       await ScheduleService.createOwn(
         title: _createTitle,
         time: formatTime(t),
@@ -995,15 +1187,24 @@ Future<void> _repeatActivePopup() async {
         reminderMinutes: 10,
       );
       _createSubmitting = false;
-      final title = _createTitle;
       _createResetCreate();
-      await _speak('Jadwal $title sudah disimpan.', then: _resumeWake);
+      return null;
     } catch (e) {
       _createSubmitting = false;
       _createResetCreate();
-      final msg = _friendlyError(e);
-      await _speak('Gagal menyimpan jadwal. $msg', then: _resumeWake);
+      return 'Gagal menyimpan jadwal. ${_friendlyError(e)}';
     }
+  }
+
+  Future<void> _createSaveNewSchedule() async {
+    _createSubmitting = true;
+    final title = _createTitle;
+    final msg = await _createSaveNow();
+    if (msg != null) {
+      await _speak(msg, then: _resumeWake);
+      return;
+    }
+    await _speak('Jadwal $title sudah disimpan.', then: _resumeWake);
   }
 
   Future<void> _cancelCreateFlow() async {
@@ -1021,6 +1222,7 @@ Future<void> _repeatActivePopup() async {
     _createRepeat = RepeatType.once;
     _createHeard = '';
     _createAnswerHandled = false;
+    _createConflictIds = const [];
     if (mounted) setState(() {});
   }
 
@@ -1039,7 +1241,6 @@ Future<void> _repeatActivePopup() async {
       case RepeatType.daily:
         return 'setiap hari';
       case RepeatType.weekly:
-      case RepeatType.weekday:
         return 'setiap minggu';
       case RepeatType.once:
         return 'sekali saja';
@@ -1514,7 +1715,6 @@ Future<void> _repeatActivePopup() async {
       case RepeatType.daily:
         return 'setiap hari';
       case RepeatType.weekly:
-      case RepeatType.weekday:
         return 'setiap minggu';
       case RepeatType.once:
         return 'sekali saja';
@@ -1535,7 +1735,7 @@ Future<void> _repeatActivePopup() async {
       final time = _editTime == null ? target.time : formatTime(_editTime!);
 
       DateTime? anchor = _editAnchor;
-      if (repeat == RepeatType.weekly || repeat == RepeatType.weekday) {
+      if (repeat == RepeatType.weekly) {
         final day = _editDay ?? target.day;
         if (day != null) {
           final idx = dayFull.indexOf(day);
@@ -1895,6 +2095,13 @@ Future<void> _repeatActivePopup() async {
     // perangkat sendiri bisa dibuang (lihat [_looksLikePromptEcho]).
     _lastSpokenPrompt = text;
     _afterSpeak = then;
+
+    // Kalau pembaca layar sistem (TalkBack) aktif, beri jeda dulu supaya
+    // suaranya tidak bertumpuk dengan pengumuman TalkBack.
+    if (MediaQuery.of(context).accessibleNavigation) {
+      await Future<void>.delayed(_talkBackGuardDelay);
+    }
+
     await TtsService.instance.speak(text);
   }
 
@@ -3458,13 +3665,24 @@ enum _RequestStage { idle, decide, confirm }
 
 /// Tahap alur suara "buat jadwal" yang sedang berjalan.
 ///
-/// idle     = tidak ada alur pembuatan.
-/// title    = menanyakan nama jadwal.
-/// day      = menanyakan hari/tanggal acuan.
-/// time     = menanyakan jam.
-/// repeat   = menanyakan pengulangan.
-/// confirm  = membacakan ringkasan lalu menanyakan ya/tidak.
-enum _ScheduleCreateStage { idle, title, day, time, repeat, confirm }
+/// idle            = tidak ada alur pembuatan.
+/// title           = menanyakan nama jadwal.
+/// day             = menanyakan hari/tanggal acuan.
+/// time            = menanyakan jam.
+/// repeat          = menanyakan pengulangan.
+/// confirm         = membacakan ringkasan lalu menanyakan ya/tidak.
+/// duplicateChoice = jadwal sama sudah ada: tanya buat di hari lain / hapus lama.
+/// duplicateDay    = memilih hari baru untuk jadwal duplikat.
+enum _ScheduleCreateStage {
+  idle,
+  title,
+  day,
+  time,
+  repeat,
+  confirm,
+  duplicateChoice,
+  duplicateDay,
+}
 
 /// Tahap alur suara "ubah / hapus jadwal".
 ///
