@@ -444,7 +444,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
         for (final r in RepeatType.values)
           DropdownMenuItem(
             value: r,
-            child: Text(r.dropdownLabel(_date.weekday)),
+            child: Text(r.dropdownLabel()),
           ),
       ],
       onChanged: (v) {

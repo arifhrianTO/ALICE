@@ -66,18 +66,15 @@ DateTime nextWeekday(int weekday) {
 // MODEL JADWAL
 // =====================================================================
 
-enum RepeatType { once, weekday, daily, weekly }
+enum RepeatType { once, daily, weekly }
 
 enum ScheduleStatus { approved, pending, rejected }
 
 extension RepeatTypeX on RepeatType {
-  String dropdownLabel(int weekday) {
+  String dropdownLabel() {
     switch (this) {
       case RepeatType.once:
         return 'Sekali saja';
-
-      case RepeatType.weekday:
-        return 'Tiap hari ${dayFull[weekday - 1]}';
 
       case RepeatType.daily:
         return 'Setiap hari';
@@ -90,7 +87,6 @@ extension RepeatTypeX on RepeatType {
   bool get isRepeating => this != RepeatType.once;
 
   /// Label yang dipakai di database (enum repeat_type).
-  /// weekday dan weekly sama-sama "Setiap minggu".
   String get dbLabel {
     switch (this) {
       case RepeatType.once:
@@ -99,7 +95,6 @@ extension RepeatTypeX on RepeatType {
       case RepeatType.daily:
         return 'Setiap hari';
 
-      case RepeatType.weekday:
       case RepeatType.weekly:
         return 'Setiap minggu';
     }
@@ -111,7 +106,7 @@ extension RepeatTypeX on RepeatType {
         return RepeatType.daily;
 
       case 'Setiap minggu':
-        return RepeatType.weekday;
+        return RepeatType.weekly;
 
       default:
         return RepeatType.once;
@@ -188,9 +183,6 @@ class Schedule {
       case RepeatType.once:
         return 'Sekali Saja';
 
-      case RepeatType.weekday:
-        return 'Tiap ${dayFull[date.weekday - 1]}';
-
       case RepeatType.daily:
         return 'Tiap Hari';
 
@@ -213,7 +205,6 @@ class Schedule {
       case RepeatType.daily:
         return true;
 
-      case RepeatType.weekday:
       case RepeatType.weekly:
         return d.weekday == start.weekday;
     }
@@ -278,7 +269,7 @@ Schedule _fromSchedule(ScheduleRecord r) => Schedule(
   date: _parseStartDate(r.startDate, r.day),
   reminderMinutes: r.reminderMinutes,
   status: ScheduleStatus.approved,
-  createdBy: r.createdBy == 'tunanetra' ? 'Tunanetra' : 'Pendamping',
+  createdBy: r.createdBy == 'tunanetra' ? 'tunanetra' : 'Anda',
 );
 
 Schedule _fromRequest(ScheduleRequestRecord r) => Schedule(

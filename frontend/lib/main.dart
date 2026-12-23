@@ -64,6 +64,7 @@ class AliceApp extends StatelessWidget {
       theme: ThemeData(
         colorSchemeSeed: kPurple,
         useMaterial3: true,
+        fontFamily: 'Inter',
         scaffoldBackgroundColor: kBg,
       ),
       home: const SplashPage(),

@@ -25,7 +25,7 @@ Route<T> slideRoute<T>(Widget page) {
   );
 }
 
-/// Chip pengulangan: "Sekali Saja" / "Tiap Senin" / "Tiap Hari" / "Tiap Minggu"
+/// Chip pengulangan: "Sekali Saja" / "Tiap Hari" / "Tiap Minggu"
 
 class RepeatChip extends StatelessWidget {
   final Schedule schedule;
@@ -45,8 +45,6 @@ class RepeatChip extends StatelessWidget {
         return Icons.today_rounded;
       case 'Tiap Minggu':
         return Icons.date_range_rounded;
-      case 'Tiap Senin':
-        return Icons.calendar_month_rounded;
       default:
         return Icons.repeat_rounded;
     }
