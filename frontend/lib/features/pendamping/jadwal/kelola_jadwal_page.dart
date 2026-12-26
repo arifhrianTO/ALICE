@@ -244,7 +244,7 @@ class StatusTabs extends StatelessWidget {
                           child: AnimatedDefaultTextStyle(
                             duration: const Duration(milliseconds: 200),
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: i == index
                                   ? kTextPurple
@@ -342,7 +342,7 @@ class ManageCard extends StatelessWidget {
                   _SmallIconButton(
                     icon: Icons.edit_rounded,
                     color: kPurple,
-                    background: const Color(0xFFEDE9FF),
+                    background: Colors.white,
                     onTap: () =>
                         showEditScheduleDialog(context, schedule),
                   ),

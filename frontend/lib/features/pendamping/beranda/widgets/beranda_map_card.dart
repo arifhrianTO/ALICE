@@ -100,7 +100,7 @@ class _BerandaMapCardState extends State<BerandaMapCard> {
                         loc.longitude,
                       ),
                       width: 100,
-                      height: 60,
+                      height: 70,
                       alignment: Alignment.topCenter,
                       child: _TunanetraMarker(
                         name: loc.name,

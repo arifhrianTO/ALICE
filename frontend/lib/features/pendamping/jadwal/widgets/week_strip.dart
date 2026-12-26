@@ -55,7 +55,7 @@ class WeekStrip extends StatelessWidget {
     final hasEvent =
         scheduleStore.forDay(d).any((s) => s.repeat != RepeatType.daily);
     final style = TextStyle(
-      fontSize: 15,
+      fontSize: 14,
       fontWeight: isSel ? FontWeight.w800 : FontWeight.w500,
       color: kTextPurple,
     );
@@ -107,7 +107,7 @@ class _ArrowButton extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(4),
-        child: Icon(icon, size: 22, color: kDarkPurple),
+        child: Icon(icon, size: 18, color: kDarkPurple),
       ),
     );
   }
