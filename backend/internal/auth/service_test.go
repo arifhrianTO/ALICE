@@ -39,6 +39,10 @@ func (m *mockUserRepo) ListAccountsByRole(ctx context.Context, role string) ([]u
 	return nil, nil
 }
 
+func (m *mockUserRepo) SetPhotoURL(ctx context.Context, userID string, photoURL *string) error {
+	return nil
+}
+
 type mockSessionRepo struct{}
 
 func (m *mockSessionRepo) Create(ctx context.Context, s *auth.Session) error {
@@ -200,4 +204,8 @@ func (m *mockUserRepoCreate) UpdateProfile(ctx context.Context, userID, name str
 
 func (m *mockUserRepoCreate) ListAccountsByRole(ctx context.Context, role string) ([]user.Account, error) {
 	return nil, nil
+}
+
+func (m *mockUserRepoCreate) SetPhotoURL(ctx context.Context, userID string, photoURL *string) error {
+	return nil
 }

@@ -45,6 +45,7 @@ type Schedule struct {
 	Day             *string `json:"day"`              // Senin..Minggu, boleh null
 	StartDate       *string `json:"start_date"`       // "YYYY-MM-DD", boleh null (data lama)
 	ReminderMinutes int     `json:"reminder_minutes"` // default 10
+	CreatedBy       string  `json:"created_by"`       // tunanetra | pendamping (pembuat jadwal)
 }
 
 // Request adalah satu pengajuan dari pendamping (tabel schedule_request).

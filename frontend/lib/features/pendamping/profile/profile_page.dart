@@ -5,12 +5,14 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/api_config.dart';
 import '../../../core/colors.dart';
 import '../../../core/notification_service.dart';
 import '../../auth/role_page.dart';
 import '../jadwal/jadwal_data.dart';
+import '../../../widgets/default_avatar.dart';
 
 const _kPinkButton = Color(0xFFFFDAD6);
 const _kRed = Color(0xFFE50000);
@@ -37,6 +39,9 @@ class _ProfilePageState extends State<ProfilePage> {
   String _phone = '';
   String _address = '';
   bool _loading = true;
+  String _photoUrl = '';
+  bool _uploadingPhoto = false;
+  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
@@ -47,13 +52,14 @@ class _ProfilePageState extends State<ProfilePage> {
   /// Ambil profil dari backend. Kalau server tidak bisa dihubungi (atau
   /// pengguna masuk lewat mock Google/Facebook yang belum punya token),
   /// data lokal di SharedPreferences tetap dipakai sebagai cadangan.
-  Future<void> _loadProfile() async {
+    Future<void> _loadProfile() async {
     final prefs = await SharedPreferences.getInstance();
 
     var name = prefs.getString('user_name') ?? widget.initialName ?? '';
     var email = prefs.getString('user_email') ?? widget.initialEmail ?? '';
     var phone = prefs.getString('user_phone') ?? '';
     var address = prefs.getString('user_address') ?? '';
+    var photo = prefs.getString('user_photo') ?? '';
 
     final token = prefs.getString('session_token') ?? '';
     if (token.isNotEmpty) {
@@ -73,12 +79,14 @@ class _ProfilePageState extends State<ProfilePage> {
           email = profile['email'] as String? ?? email;
           phone = profile['phone_number'] as String? ?? phone;
           address = profile['address'] as String? ?? address;
+          photo = profile['photo_url'] as String? ?? '';
 
           // Simpan salinan lokal supaya halaman tetap terisi saat offline.
           await prefs.setString('user_name', name);
           await prefs.setString('user_email', email);
           await prefs.setString('user_phone', phone);
           await prefs.setString('user_address', address);
+          await prefs.setString('user_photo', photo);
         }
       } catch (_) {
         // Server mati / tidak ada jaringan: lanjut dengan data lokal.
@@ -91,6 +99,7 @@ class _ProfilePageState extends State<ProfilePage> {
       _email = email;
       _phone = phone;
       _address = address;
+      _photoUrl = photo;
       _loading = false;
     });
   }
@@ -130,7 +139,7 @@ class _ProfilePageState extends State<ProfilePage> {
         return false;
       }
     } catch (_) {
-      _showMessage('Gagal menghubungi server. Silakan coba lagi.');
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
       return false;
     }
 
@@ -151,6 +160,148 @@ class _ProfilePageState extends State<ProfilePage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String? get _photoFullUrl {
+    if (_photoUrl.isEmpty) return null;
+    if (_photoUrl.startsWith('http')) return _photoUrl;
+    return '${ApiConfig.baseUrl}$_photoUrl';
+  }
+
+  Future<void> _showPhotoSheet() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera, color: kPurple),
+              title: const Text('Ambil foto'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: kPurple),
+              title: const Text('Pilih dari galeri'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            if (_photoUrl.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.delete, color: _kRed),
+                title: const Text(
+                  'Hapus foto',
+                  style: TextStyle(color: _kRed),
+                ),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    switch (action) {
+      case 'camera':
+        await _pickPhoto(ImageSource.camera);
+      case 'gallery':
+        await _pickPhoto(ImageSource.gallery);
+      case 'delete':
+        await _deletePhoto();
+    }
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    XFile? picked;
+    try {
+      picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+    } catch (_) {
+      _showMessage('Tidak bisa membuka kamera atau galeri. Periksa izin aplikasi.');
+      return;
+    }
+    if (picked == null) return;
+    await _uploadPhoto(picked);
+  }
+
+  Future<void> _uploadPhoto(XFile file) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('session_token') ?? '';
+    if (token.isEmpty) {
+      _showMessage('Sesi tidak ditemukan. Silakan masuk ulang.');
+      return;
+    }
+
+    setState(() => _uploadingPhoto = true);
+    try {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('${ApiConfig.baseUrl}/api/profile/photo'),
+      )
+        ..headers['Authorization'] = 'Bearer $token'
+        ..files.add(await http.MultipartFile.fromPath('photo', file.path));
+
+      final streamed = await request.send().timeout(
+        const Duration(seconds: 30),
+      );
+      final response = await http.Response.fromStream(streamed);
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode != 200) {
+        _showMessage(body['message'] as String? ?? 'Gagal mengunggah foto.');
+        return;
+      }
+
+      final data = body['data'] as Map<String, dynamic>? ?? {};
+      final url = data['photo_url'] as String? ?? '';
+      await prefs.setString('user_photo', url);
+      if (!mounted) return;
+      setState(() => _photoUrl = url);
+      _showMessage('Foto profil diperbarui.');
+    } catch (_) {
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
+  Future<void> _deletePhoto() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('session_token') ?? '';
+    if (token.isEmpty) {
+      _showMessage('Sesi tidak ditemukan. Silakan masuk ulang.');
+      return;
+    }
+
+    setState(() => _uploadingPhoto = true);
+    try {
+      final response = await http
+          .delete(
+            Uri.parse('${ApiConfig.baseUrl}/api/profile/photo'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode != 200) {
+        _showMessage('Gagal menghapus foto.');
+        return;
+      }
+
+      await prefs.setString('user_photo', '');
+      if (!mounted) return;
+      setState(() => _photoUrl = '');
+      _showMessage('Foto profil dihapus.');
+    } catch (_) {
+      _showMessage('Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
   }
 
   String _filled(String value) => value.trim().isEmpty ? 'Belum diisi' : value;
@@ -301,7 +452,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   Expanded(
                     child: _button(
                       'Keluar',
-                      kPurple,
+                      const Color(0xFFDD0000),
                       Colors.white,
                       () => Navigator.pop(ctx, true),
                       width: double.infinity,
@@ -354,6 +505,7 @@ class _ProfilePageState extends State<ProfilePage> {
       'user_email',
       'user_phone',
       'user_address',
+      'user_photo',
     ]) {
       await prefs.remove(key);
     }
@@ -507,10 +659,37 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             child: Column(
               children: [
-                const CircleAvatar(
-                  radius: 60,
-                  backgroundColor: Colors.white,
-                  backgroundImage: AssetImage('assets/icons/profil.png'),
+                Semantics(
+                  button: true,
+                  label: 'Ubah foto profil',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: _uploadingPhoto ? null : _showPhotoSheet,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        DefaultAvatar(radius: 60, photoUrl: _photoFullUrl),
+                        if (_uploadingPhoto)
+                          const CircularProgressIndicator(color: Colors.white),
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: const BoxDecoration(
+                              color: _kPinkButton,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.photo_camera,
+                              size: 20,
+                              color: kDarkPurple,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(

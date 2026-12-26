@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"alice-backend/internal/shared/response"
+	"alice-backend/internal/user"
 )
 
 var (
@@ -65,6 +66,176 @@ func (h *Handler) ListSchedules(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.OK("daftar jadwal berhasil diambil", items))
+}
+
+type ownRequest struct {
+	Title           string  `json:"title" binding:"required"`
+	RepeatType      string  `json:"repeat_type"`       // Tidak berulang / Setiap hari / Setiap minggu
+	Time            string  `json:"time" binding:"required"` // "HH:MM"
+	Day             *string `json:"day"`                // Senin..Minggu
+	StartDate       *string `json:"start_date"`         // "YYYY-MM-DD"
+	ReminderMinutes *int    `json:"reminder_minutes"`   // 0..1440
+}
+
+// POST /api/schedules
+// Tunanetra membuat jadwal pribadi sendiri. Langsung berlaku, tanpa
+// pengajuan persetujuan. Hanya akun berperan tunanetra yang boleh.
+func (h *Handler) CreateOwn(c *gin.Context) {
+	if c.GetString("user_role") != user.RoleTunanetra {
+		c.JSON(http.StatusForbidden, response.Fail("hanya akun tunanetra yang bisa membuat jadwal mandiri"))
+		return
+	}
+
+	var req ownRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, response.Fail("data jadwal tidak lengkap"))
+		return
+	}
+	if msg := validateOwn(&req); msg != "" {
+		c.JSON(http.StatusBadRequest, response.Fail(msg))
+		return
+	}
+
+	in := OwnInput{
+		Title:           req.Title,
+		RepeatType:      req.RepeatType,
+		Time:            req.Time,
+		Day:             req.Day,
+		StartDate:       req.StartDate,
+		ReminderMinutes: req.ReminderMinutes,
+	}
+	id, err := h.repo.CreateOwn(c.Request.Context(), c.GetString("user_id"), in)
+	if err != nil {
+		serverError(c, "create own schedule", err)
+		return
+	}
+
+	h.notifyOwnChanged(c.Request.Context(), c.GetString("user_id"), ActionTambah,
+		req.Title, req.Time, req.RepeatType, derefStr(req.Day), derefStr(req.StartDate))
+	c.JSON(http.StatusCreated, response.OK("jadwal berhasil dibuat", gin.H{"id": id}))
+}
+
+// PUT /api/schedules/:id
+// Tunanetra mengubah jadwal pribadinya sendiri.
+func (h *Handler) UpdateOwn(c *gin.Context) {
+	id := c.Param("id")
+	if !uuidPattern.MatchString(id) {
+		c.JSON(http.StatusBadRequest, response.Fail("id tidak valid"))
+		return
+	}
+	if c.GetString("user_role") != user.RoleTunanetra {
+		c.JSON(http.StatusForbidden, response.Fail("hanya akun tunanetra yang bisa mengubah jadwal mandiri"))
+		return
+	}
+
+	var req ownRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, response.Fail("data jadwal tidak lengkap"))
+		return
+	}
+	if msg := validateOwn(&req); msg != "" {
+		c.JSON(http.StatusBadRequest, response.Fail(msg))
+		return
+	}
+
+	err := h.repo.UpdateOwn(c.Request.Context(), id, c.GetString("user_id"), OwnInput{
+		Title:           req.Title,
+		RepeatType:      req.RepeatType,
+		Time:            req.Time,
+		Day:             req.Day,
+		StartDate:       req.StartDate,
+		ReminderMinutes: req.ReminderMinutes,
+	})
+	switch {
+	case err == nil:
+		h.notifyOwnChanged(c.Request.Context(), c.GetString("user_id"), ActionUbah,
+			req.Title, req.Time, req.RepeatType, derefStr(req.Day), derefStr(req.StartDate))
+		c.JSON(http.StatusOK, response.OK("jadwal berhasil diubah", nil))
+	case errors.Is(err, ErrScheduleNotFound):
+		c.JSON(http.StatusNotFound, response.Fail("jadwal tidak ditemukan"))
+	default:
+		serverError(c, "update own schedule", err)
+	}
+}
+
+// DELETE /api/schedules/:id
+// Tunanetra menghapus jadwal pribadinya sendiri.
+func (h *Handler) DeleteOwn(c *gin.Context) {
+	id := c.Param("id")
+	if !uuidPattern.MatchString(id) {
+		c.JSON(http.StatusBadRequest, response.Fail("id tidak valid"))
+		return
+	}
+	if c.GetString("user_role") != user.RoleTunanetra {
+		c.JSON(http.StatusForbidden, response.Fail("hanya akun tunanetra yang bisa menghapus jadwal mandiri"))
+		return
+	}
+
+	err := h.repo.DeleteOwn(c.Request.Context(), id, c.GetString("user_id"))
+	switch {
+	case err == nil:
+		h.notifyOwnChanged(c.Request.Context(), c.GetString("user_id"), ActionHapus,
+			"", "", "", "", "")
+		c.JSON(http.StatusOK, response.OK("jadwal berhasil dihapus", nil))
+	case errors.Is(err, ErrScheduleNotFound):
+		c.JSON(http.StatusNotFound, response.Fail("jadwal tidak ditemukan"))
+	default:
+		serverError(c, "delete own schedule", err)
+	}
+}
+
+// validateOwn mengembalikan pesan error, atau "" kalau semuanya valid.
+// Menerapkan aturan yang sama dengan validateCreate untuk isi jadwal,
+// ditambah melengkapi Day dari StartDate kalau Day tidak dikirim.
+func validateOwn(req *ownRequest) string {
+	req.Title = strings.TrimSpace(req.Title)
+	req.RepeatType = strings.TrimSpace(req.RepeatType)
+	req.Time = strings.TrimSpace(req.Time)
+	req.Day = trimmedOrNil(req.Day)
+	req.StartDate = trimmedOrNil(req.StartDate)
+
+	if req.Title == "" {
+		return "judul jadwal wajib diisi"
+	}
+	if len([]rune(req.Title)) > maxTitleLen {
+		return "judul maksimal 100 karakter"
+	}
+	if req.Time == "" {
+		return "jam jadwal wajib diisi"
+	}
+	if !timePattern.MatchString(req.Time) {
+		return "time harus berformat HH:MM"
+	}
+	if req.RepeatType == "" {
+		req.RepeatType = RepeatNone
+	}
+	if !validRepeats[req.RepeatType] {
+		return "repeat_type tidak valid"
+	}
+	if req.Day != nil && !validDays[*req.Day] {
+		return "day tidak valid"
+	}
+	if req.ReminderMinutes != nil && (*req.ReminderMinutes < 0 || *req.ReminderMinutes > maxReminderMinutes) {
+		return "reminder_minutes harus antara 0 dan 1440"
+	}
+
+	if req.StartDate != nil {
+		d, err := time.Parse(dateLayout, *req.StartDate)
+		if err != nil {
+			return "start_date harus berformat YYYY-MM-DD"
+		}
+		// Hari selalu mengikuti tanggal mulai supaya keduanya tidak bertentangan.
+		day := dayNames[d.Weekday()]
+		req.Day = &day
+	}
+
+	if req.RepeatType != RepeatNone && req.StartDate == nil {
+		return "tanggal wajib diisi untuk jadwal yang berulang"
+	}
+	if req.RepeatType == RepeatWeekly && req.Day == nil {
+		return "hari atau tanggal wajib diisi untuk jadwal mingguan"
+	}
+	return ""
 }
 
 // GET /api/schedule-requests?tunanetra_id=<user_id>
@@ -241,9 +412,10 @@ func (h *Handler) Respond(c *gin.Context) {
 		return
 	}
 
-	err := h.repo.Respond(c.Request.Context(), id, c.GetString("user_id"), *req.Accept)
+	result, err := h.repo.Respond(c.Request.Context(), id, c.GetString("user_id"), *req.Accept)
 	switch {
 	case err == nil:
+		h.notifyResponse(c.Request.Context(), result, *req.Accept, false)
 		msg := "pengajuan ditolak"
 		if *req.Accept {
 			msg = "pengajuan disetujui"
@@ -252,6 +424,9 @@ func (h *Handler) Respond(c *gin.Context) {
 	case errors.Is(err, ErrRequestNotFound):
 		c.JSON(http.StatusNotFound, response.Fail("pengajuan tidak ditemukan"))
 	case errors.Is(err, ErrScheduleGone):
+		// Pengajuan otomatis ditolak karena jadwalnya sudah hilang; pendamping
+		// tetap diberi tahu supaya tidak menunggu tanpa kabar.
+		h.notifyResponse(c.Request.Context(), result, true, true)
 		c.JSON(http.StatusConflict, response.Fail("jadwal sudah tidak ada, pengajuan ditolak otomatis"))
 	default:
 		serverError(c, "respond", err)

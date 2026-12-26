@@ -15,6 +15,7 @@ type ProfileResponse struct {
 	Role        string `json:"role"`
 	PhoneNumber string `json:"phone_number"`
 	Address     string `json:"address"`
+	PhotoURL    string `json:"photo_url"`
 }
 
 // UpdateRequest adalah badan permintaan PUT /api/profile.

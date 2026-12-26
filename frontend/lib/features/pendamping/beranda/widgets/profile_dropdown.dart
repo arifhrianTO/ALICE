@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/colors.dart';
 import '../tunanetra_location.dart';
+import '../../../../widgets/default_avatar.dart';
 
 // =====================================================================
 //  PLACEHOLDER SAAT LOADING DROPDOWN
@@ -19,10 +20,7 @@ class DropdownLoadingPlaceholder extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundImage: AssetImage('assets/icons/profil.png'),
-          ),
+          DefaultAvatar(radius: 26),
           SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -179,10 +177,8 @@ class _ProfileDropdownState extends State<ProfileDropdown>
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const CircleAvatar(
-              radius: 26,
-              backgroundImage: AssetImage('assets/icons/profil.png'),
-            ),
+             const DefaultAvatar(radius: 26),
+
             const SizedBox(width: 14),
             Expanded(
               child: Align(
@@ -367,10 +363,7 @@ class _AccountTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: kPurple, width: 1.5),
                 ),
-                child: const CircleAvatar(
-                  radius: 20,
-                  backgroundImage: AssetImage('assets/icons/profil.png'),
-                ),
+                child: const DefaultAvatar(radius: 20),
               ),
               const SizedBox(width: 12),
               Expanded(

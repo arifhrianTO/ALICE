@@ -168,6 +168,6 @@ class ConnectionService {
     } catch (_) {
       // Balasan bukan JSON; pakai pesan umum di bawah.
     }
-    return 'Gagal menghubungi server (${response.statusCode}).';
+    return 'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.';
   }
 }

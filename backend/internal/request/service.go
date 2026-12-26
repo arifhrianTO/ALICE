@@ -183,5 +183,11 @@ func (s *Service) Respond(ctx context.Context, tunanetraID, requestID string, ac
 	if id == "" {
 		return invalid("pengajuan tidak valid")
 	}
-	return s.repo.Respond(ctx, id, tunanetraID, accept)
+	if err := s.repo.Respond(ctx, id, tunanetraID, accept); err != nil {
+		return err
+	}
+	// Pengajuan sudah tersimpan; beri tahu pendamping pengaju di latar
+	// belakang supaya balasan tidak menunggu FCM.
+	s.notifyResponse(ctx, id, accept)
+	return nil
 }

@@ -22,7 +22,12 @@ class _JadwalPageState extends State<JadwalPage> {
   @override
   void initState() {
     super.initState();
-    scheduleStore.load();
+    // Muat setelah frame pertama. Memanggil load() langsung di initState
+    // membuat notifyListeners()-nya jalan saat fase build, padahal
+    // scheduleStore sudah didengarkan ListenableBuilder lain (Beranda).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) scheduleStore.load();
+    });
   }
 
   @override

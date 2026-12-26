@@ -1050,7 +1050,6 @@ saja**, dan mudah diperiksa langsung lewat `psql`.
 |---|---|---|---|
 | GET | `/api/hello` | lama (`message`, `app`) | uji koneksi backend |
 | GET | `/api/health` | baku (`success`, `message`, `data`) | status server + database |
-| POST | `/api/assistant/ask` | baku | tanya-jawab asisten |
 | POST | `/api/auth/register` | baku | daftar akun baru, langsung dapat token |
 | POST | `/api/auth/login` | baku | masuk dengan email & password, menerima token |
 | POST | `/api/auth/google` | baku | masuk/daftar lewat akun Google |
@@ -1060,6 +1059,7 @@ Endpoint berikut **butuh** header `Authorization: Bearer <token>`:
 
 | Method | Path | Bentuk balasan | Keterangan |
 |---|---|---|---|
+| POST | `/api/assistant/ask` | baku | tanya-jawab asisten (termasuk jadwal milik pengguna yang login) |
 | POST | `/api/auth/logout` | baku | akhiri sesi |
 | GET | `/api/profile` | baku | profil pengguna yang sedang login |
 | PUT | `/api/profile` | baku | ubah profil pengguna yang sedang login |
@@ -1091,6 +1091,45 @@ Kalau database mati, balasannya `503`:
 
 Endpoint yang tidak dikenal menjawab `404`, dan method yang salah menjawab
 `405` — keduanya JSON, bukan teks kosong.
+
+### `POST /api/assistant/ask` — ✅ sudah ada (butuh token)
+
+Tanya-jawab asisten suara ALICE. Endpoint ini **butuh** header
+`Authorization: Bearer <session_token>`, karena jawaban soal jadwal diambil
+dari jadwal milik pengguna yang sedang login.
+
+Badan permintaan (hanya `question` yang wajib; sisanya opsional):
+
+```json
+{
+  "question": "apa saja jadwal saya",
+  "timezoneOffsetMinutes": 420,
+  "latitude": 1.1301,
+  "longitude": 104.0529,
+  "batteryLevel": 80
+}
+```
+
+Selain waktu, tanggal, cuaca, lokasi, dan baterai, ALICE kini juga menjawab
+pertanyaan jadwal milik pengguna yang login:
+
+| Ucapan | Intent | Isi jawaban |
+|---|---|---|
+| "apa saja jadwal saya", "daftar jadwal saya" | `schedule_all` | **nama** semua jadwal saja |
+| "jadwal saya hari ini apa" | `schedule_today` | **nama** jadwal yang berlangsung hari ini saja |
+| "detail jadwal minum obat" | `schedule_detail` | detail satu jadwal: jam, pengulangan, hari/tanggal, dan pengingat |
+
+Contoh balasan `schedule_detail`:
+
+```json
+{
+  "success": true,
+  "data": {
+    "answer": "Jadwal Minum obat, pukul 08.00, setiap hari, pengingat 10 menit sebelum jadwal dimulai.",
+    "intent": "schedule_detail"
+  }
+}
+```
 
 ### `POST /api/auth/register` — ✅ sudah ada
 
@@ -1313,8 +1352,15 @@ tetap bisa dipakai.
 
 Di sisi Go, pengiriman dilakukan lewat `notification.Service.NotifyUser`
 (otomatis membuang token yang dinyatakan mati oleh FCM). Pemanggilannya
-belum dipasang ke fitur mana pun karena fitur jadwal/permintaan belum ada
-di backend.
+sudah dipasang di fitur permintaan dan jadwal. Ada empat jenis pesan,
+dibedakan lewat field `data.type`:
+
+| `data.type` | Dikirim ke | Kapan |
+|---|---|---|
+| `connection_request` | tunanetra | pendamping mengajukan tautan baru |
+| `schedule_request` | tunanetra | pendamping mengajukan tambah/ubah/hapus jadwal |
+| `connection_response` | pendamping | tunanetra menerima/menolak pengajuan tautan |
+| `schedule_response` | pendamping | tunanetra menerima/menolak pengajuan jadwal (termasuk pengajuan lain yang ikut ditolak saat penyetujuan penghapusan jadwal) |
 
 ### Direncanakan (M2)
 

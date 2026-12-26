@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/colors.dart';
@@ -61,7 +60,7 @@ Future<void> showEditScheduleDialog(BuildContext context, Schedule s) async {
 Future<void> showDeleteScheduleDialog(BuildContext context, Schedule s) async {
   final ok = await _showAnimatedDialog<bool>(
     context,
-    const DeleteDialog(),
+    DeleteDialog(title: s.title),
   );
 
   if (ok != true || !context.mounted) return;
@@ -84,7 +83,7 @@ String _errorText(Object e) {
   if (msg.contains('SocketException') ||
       msg.contains('TimeoutException') ||
       msg.contains('ClientException')) {
-    return 'Gagal menghubungi server';
+    return 'Tidak dapat terhubung. Pastikan koneksi internet aktif.';
   }
   return msg;
 }
@@ -301,37 +300,27 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            _isEdit ? 'Ubah Jadwal' : 'Tambahkan Jadwal',
+            _isEdit ? 'Ubah Jadwal' : 'Tambah Jadwal',
             style: const TextStyle(
-              fontSize: 22,
+              fontSize: 20,
               fontWeight: FontWeight.w700,
               color: kTitleIndigo,
             ),
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 12),
 
-          // Baris 1: tanggal + jam
-          Row(
-            children: [
-              Expanded(
-                child: _buildDateField(),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildTimeField(),
-              ),
-            ],
-          ),
+          // Tanggal
+          _buildDateField(),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Baris 2: pengulangan
-          _buildRepeatDropdown(),
+          // Waktu
+          _buildTimeField(),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
-          // Baris 3: nama jadwal
+          // Nama jadwal
           TextField(
             controller: _title,
             textCapitalization: TextCapitalization.sentences,
@@ -352,10 +341,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
               ),
               errorText: _error ? 'Nama jadwal wajib diisi' : null,
               filled: true,
-              fillColor: kFieldBg,
+              fillColor: Colors.white,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
+                horizontal: 18,
                 vertical: 16,
               ),
               border: _outline(const Color(0xFFE8E2EA)),
@@ -369,6 +358,11 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             ),
           ),
 
+          const SizedBox(height: 14),
+
+          // Frekuensi pengulangan
+          _buildRepeatDropdown(),
+
           const SizedBox(height: 26),
 
           // Tombol
@@ -379,7 +373,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
                 label: 'Batal',
                 onTap: () => Navigator.of(context).pop(),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               DialogButton(
                 label: _isEdit ? 'Ubah' : 'Tambah',
                 primary: true,
@@ -414,16 +408,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
       onTap: _pickDate,
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: fieldDecoration(),
         child: Row(
           children: [
-            const Icon(
-              Icons.calendar_month_rounded,
-              size: 22,
-              color: kTextPurple,
-            ),
-            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _formattedDate,
@@ -437,7 +425,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             const Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 22,
-              color: Colors.black87,
+              color: kTextPurple,
             ),
           ],
         ),
@@ -456,7 +444,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
         for (final r in RepeatType.values)
           DropdownMenuItem(
             value: r,
-            child: Text(r.dropdownLabel(_date.weekday)),
+            child: Text(r.dropdownLabel()),
           ),
       ],
       onChanged: (v) {
@@ -508,7 +496,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
       onTap: _pickTime,
       child: Container(
         height: 48,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: fieldDecoration(),
         child: Row(
           children: [
@@ -516,7 +504,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
               child: Text(
                 formatTime(_time),
                 style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: Colors.black,
                 ),
@@ -525,7 +513,7 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
             const Icon(
               Icons.keyboard_arrow_down_rounded,
               size: 22,
-              color: Colors.black87,
+              color: kTextPurple,
             ),
           ],
         ),
@@ -539,7 +527,10 @@ class _ScheduleFormDialogState extends State<ScheduleFormDialog> {
 // =====================================================================
 
 class DeleteDialog extends StatelessWidget {
-  const DeleteDialog({super.key});
+  /// Nama jadwal yang akan dihapus, ditampilkan di teks konfirmasi.
+  final String title;
+
+  const DeleteDialog({super.key, required this.title});
 
   @override
   Widget build(BuildContext context) {
@@ -547,36 +538,113 @@ class DeleteDialog extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'Yakin ingin menghapus jadwal?',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: kTextPurple,
-                height: 1.25,
-              ),
+          // Ikon tempat sampah dalam lingkaran
+          Container(
+            width: 120,
+            height: 120,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0xFF27007F),
+              shape: BoxShape.circle,
+            ),
+            child: Image.asset(
+              'assets/icons/delete.png',
+              width: 68,
+              height: 68,
+              fit: BoxFit.contain,
             ),
           ),
+
+          const SizedBox(height: 28),
+
+          const Text(
+            'Hapus jadwal?',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
+              color: Colors.black,
+              height: 1.2,
+            ),
+          ),
+
+          const SizedBox(height: 4),
+
+          Text(
+            'yakin ingin menghapus jadwal $title?',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              color: Color(0xFF444444),
+              height: 1.3,
+            ),
+          ),
+
           const SizedBox(height: 22),
+
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              DialogButton(
-                label: 'Batal',
-                onTap: () => Navigator.of(context).pop(false),
+              Expanded(
+                child: _DeleteActionButton(
+                  label: 'Batal',
+                  background: const Color(0xFFE0E0FF),
+                  foreground: const Color(0xFF27007F),
+                  onTap: () => Navigator.of(context).pop(false),
+                ),
               ),
               const SizedBox(width: 12),
-              DialogButton(
-                label: 'Hapus',
-                primary: true,
-                onTap: () => Navigator.of(context).pop(true),
+              Expanded(
+                child: _DeleteActionButton(
+                  label: 'Hapus',
+                  background: const Color(0xFFDD0000),
+                  foreground: Colors.white,
+                  onTap: () => Navigator.of(context).pop(true),
+                ),
               ),
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Tombol lebar penuh untuk pop up hapus (Batal / Hapus).
+class _DeleteActionButton extends StatelessWidget {
+  final String label;
+  final Color background;
+  final Color foreground;
+  final VoidCallback onTap;
+
+  const _DeleteActionButton({
+    required this.label,
+    required this.background,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: background,
+      elevation: 2,
+      shadowColor: Colors.black26,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: Container(
+          height: 54,
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: foreground,
+            ),
+          ),
+        ),
       ),
     );
   }

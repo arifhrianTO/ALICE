@@ -14,6 +14,7 @@ import (
 
 	"alice-backend/internal/assistant"
 	"alice-backend/internal/auth"
+	"alice-backend/internal/monitoring"
 	"alice-backend/internal/notification"
 	"alice-backend/internal/profile"
 	"alice-backend/internal/request"
@@ -25,11 +26,15 @@ import (
 	"alice-backend/internal/system"
 	"alice-backend/internal/tunanetra"
 	"alice-backend/internal/user"
-	"alice-backend/internal/monitoring"
+	"alice-backend/internal/weather"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+// uploadDir adalah folder di server tempat file unggahan pengguna
+// disimpan (foto profil ada di uploads/profile). Alamatnya relatif
+// terhadap folder tempat server dijalankan.
+const uploadDir = "uploads"
 
 // Setup merakit seluruh endpoint menjadi satu router siap jalan.
 //
@@ -84,6 +89,10 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	r.NoMethod(func(c *gin.Context) {
 		c.JSON(http.StatusMethodNotAllowed, response.Fail("method tidak didukung untuk endpoint ini"))
 	})
+		// File unggahan (foto profil) disajikan langsung. Alamatnya tidak
+	// bisa ditebak karena nama file acak. Daftar isi folder tidak
+	// ditampilkan oleh r.Static.
+	r.Static("/uploads", uploadDir)
 
 	// ---------------------------------------------------------------
 	// Perakitan dependency (dari dalam ke luar)
@@ -130,7 +139,7 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 
 	// Lapis 3: handler. Hanya tahu soal HTTP.
 	authHandler := auth.NewHandler(authService)
-	profileService := profile.NewService(userRepo)
+	profileService := profile.NewService(userRepo, uploadDir)
 	profileHandler := profile.NewHandler(profileService)
 	tunanetraService := tunanetra.NewService(userRepo)
 	tunanetraHandler := tunanetra.NewHandler(tunanetraService)
@@ -139,14 +148,31 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	requestHandler := request.NewHandler(requestService)
 	notificationHandler := notification.NewHandler(notificationService)
 	health := system.NewHealthHandler(db)
-	assistantHandler := assistant.NewHandler()
 
 	tunanetraRepo := tunanetra.NewRepository(db)
 	tunanetraSearch := tunanetra.NewSearchHandler(tunanetraRepo)
 	scheduleRepo := schedule.NewRepository(db)
 	scheduleHandler := schedule.NewHandler(scheduleRepo, notificationService)
+	// Alice memakai repository jadwal untuk membaca jadwal milik pengguna
+	// yang sedang bertanya (lihat catatan pada endpoint /assistant/ask).
+	assistantHandler := assistant.NewHandler(scheduleRepo)
 	monitoringRepo := monitoring.NewRepository(db)
 	monitoringHandler := monitoring.NewHandler(monitoringRepo)
+
+	// Worker peringatan dini cuaca: memeriksa cuaca tunanetra secara berkala
+	// (lokasi dari tabel visually_impaired) lalu mengirim push FCM kalau
+	// kondisi memburuk. Dijalankan di goroutine sendiri supaya tidak
+	// menghambat server HTTP. Pengaturan interval/ambang ada di konstanta
+	// paket weather.
+	weatherService := weather.NewService(
+		weather.NewRepository(db),
+		notificationService,
+	)
+	go weather.NewWorker(weatherService).Run(context.Background())
+	go schedule.NewReminder(
+		schedule.NewReminderStore(db),
+		notificationService,
+	).Run(context.Background())
 
 	// ---------------------------------------------------------------
 	// Pendaftaran endpoint
@@ -157,7 +183,6 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 		// --- sudah ada, jangan diubah bentuk balasannya ---
 		// Aplikasi Flutter sudah bergantung pada bentuk lama ini.
 		api.GET("/hello", system.Hello)
-		api.POST("/assistant/ask", assistantHandler.Handle)
 
 		// --- M0: fondasi ---
 		api.GET("/health", health.Check)
@@ -176,6 +201,12 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 			protected.POST("/auth/logout", authHandler.Logout)
 			protected.GET("/profile", profileHandler.Get)
 			protected.PUT("/profile", profileHandler.Update)
+			protected.POST("/profile/photo", profileHandler.UploadPhoto)
+			protected.DELETE("/profile/photo", profileHandler.DeletePhoto)
+
+			// --- Asisten suara ---
+			// Wajib login supaya ALICE tahu jadwal milik siapa yang dibacakan.
+			protected.POST("/assistant/ask", assistantHandler.Handle)
 
 			// --- Daftar akun tunanetra asli (halaman "Tautkan Tunanetra") ---
 			protected.GET("/tunanetra/accounts", tunanetraHandler.ListAccounts)
@@ -204,6 +235,11 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 			protected.GET("/tunanetra/search", tunanetraSearch.Search)
 
 			protected.GET("/schedules", scheduleHandler.ListSchedules)
+			// Jadwal mandiri tunanetra: buat/ubah/hapus langsung tanpa
+			// pengajuan. Hanya akun berperan tunanetra yang boleh.
+			protected.POST("/schedules", scheduleHandler.CreateOwn)
+			protected.PUT("/schedules/:id", scheduleHandler.UpdateOwn)
+			protected.DELETE("/schedules/:id", scheduleHandler.DeleteOwn)
 			protected.GET("/schedule-requests", scheduleHandler.ListRequests)
 			protected.POST("/schedule-requests", scheduleHandler.CreateRequest)
 			protected.GET("/schedule-requests/incoming", scheduleHandler.Incoming)
