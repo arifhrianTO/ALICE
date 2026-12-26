@@ -263,12 +263,12 @@ class BerandaPageState extends State<BerandaPage> {
   Widget _page(List<Widget> children) {
     return SingleChildScrollView(
       physics: const ClampingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 14),
+            padding: EdgeInsets.only(left: 4, bottom: 12),
             child: Text(
               'Beranda',
               style: TextStyle(

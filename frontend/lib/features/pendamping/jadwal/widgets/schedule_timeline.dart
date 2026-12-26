@@ -221,7 +221,7 @@ class UpcomingScheduleCard extends StatelessWidget {
                       Text(
                         'Ingatkan di ${schedule.reminderTime}',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF8A2A3C),
                         ),

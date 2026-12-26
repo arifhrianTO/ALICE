@@ -516,7 +516,7 @@ class _FilterTabs extends StatelessWidget {
                           child: AnimatedDefaultTextStyle(
                             duration: const Duration(milliseconds: 200),
                             style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color:
                                   f == selected ? kTextPurple : Colors.white,
@@ -673,7 +673,7 @@ class StatusBadge extends StatelessWidget {
 
     switch (status) {
       case ConnectionStatus.terhubung:
-        label = 'Terhubung';
+        label = 'Tertaut';
         bg = const Color(0xFFDDF7DD);
         fg = const Color(0xFF2E8B3A);
         break;

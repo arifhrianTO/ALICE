@@ -49,11 +49,11 @@ class RolePage extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white70,
-                  fontSize: 16,
+                  fontSize: 15,
                   height: 1.4,
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 34),
               _RoleCard(
                 title: 'Penyandang Tunanetra',
                 desc: 'Dapatkan informasi harian, kelola jadwal, dan berinteraksi melalui suara bersama ALICE.',
@@ -164,7 +164,7 @@ class _RoleCard extends StatelessWidget {
                         Text(
                           desc,
                           style: AliceText.cardDesc.copyWith(
-                            fontSize: 13,
+                            fontSize: 12,
                             color: Colors.black87,
                             height: 1.3,
                           ),

@@ -22,7 +22,7 @@ class LoginPage extends StatelessWidget {
 
   // Warna sesuai desain
   static const _bg = Color(0xFF46337E);
-  static const _ink = Color(0xFF46337E); // teks & ikon tombol
+  static const _ink = Color(0xFF3D2A85); // teks & ikon tombol
   static const _pink = Color(0xFFFFDADA);
   static const _lavender = Color(0xFFDEDDFF);
   static const _link = Color(0xFFFF9E9E);
