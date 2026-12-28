@@ -83,6 +83,12 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 	loc := requestLocation(req)
 	now := time.Now().In(loc)
 
+	// Kata kunci "ringkasan" menggabungkan seluruh informasi penting
+	// (waktu, tanggal, lokasi, cuaca, baterai, dan jadwal) dalam satu jawaban.
+	if isSummaryQuestion(question) {
+		return h.summaryAnswer(ctx, req, now), nil
+	}
+
 	// Pertanyaan jadwal dicek lebih dulu daripada aturan waktu/tanggal relatif,
 	// supaya "jadwal saya besok" tidak dijawab sebagai info tanggal.
 	if answer, ok := h.scheduleAnswer(ctx, question, req.UserID, now); ok {
@@ -136,9 +142,9 @@ func (h *Handler) Ask(ctx context.Context, req AskRequest) (Answer, error) {
 	case hasAny(question, "ulangi", "katakan lagi", "tidak dengar", "tidak terdengar"):
 		return Answer{Answer: "Tentu. Silakan tanyakan kembali hal yang ingin Anda ketahui.", Intent: "repeat"}, nil
 	case hasAny(question, "bantuan", "bisa apa", "bisa membantu", "cara menggunakan"):
-		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca (termasuk beberapa hari ke depan), lokasi, baterai perangkat, dan jadwal Anda. Untuk jadwal, ucapkan misalnya: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya.", Intent: "help"}, nil
+		return Answer{Answer: "Anda bisa bertanya tentang waktu, tanggal, cuaca (termasuk beberapa hari ke depan), lokasi, baterai perangkat, dan jadwal Anda. Ucapkan ringkasan untuk mendapatkan semua informasi tersebut sekaligus. Untuk jadwal, ucapkan misalnya: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya.", Intent: "help"}, nil
 	default:
-		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Saya bisa membantu soal waktu, tanggal, cuaca, lokasi, baterai, dan jadwal Anda. Untuk jadwal, coba ucapkan: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya. Ucapkan bantuan untuk keterangan lengkap.", Intent: "fallback"}, nil
+		return Answer{Answer: "Maaf, saya belum memahami pertanyaan itu. Saya bisa membantu soal waktu, tanggal, cuaca, lokasi, baterai, dan jadwal Anda. Ucapkan ringkasan untuk mendapatkan semua informasi sekaligus. Untuk jadwal, coba ucapkan: apa saja jadwal saya, jadwal saya hari ini, atau detail jadwal diikuti nama jadwalnya. Ucapkan bantuan untuk keterangan lengkap.", Intent: "fallback"}, nil
 	}
 }
 
@@ -234,6 +240,73 @@ func parseNumberWord(s string) (int, bool) {
 
 func isLocationQuestion(question string) bool {
 	return hasAny(question, "dimana", "di mana", "lokasi saya", "posisi saya")
+}
+
+func isSummaryQuestion(question string) bool {
+	return hasAny(question, "ringkasan", "rangkuman", "semua informasi", "info lengkap")
+}
+
+func (h *Handler) summaryAnswer(ctx context.Context, req AskRequest, now time.Time) Answer {
+	parts := []string{
+		fmt.Sprintf(
+			"Ringkasan hari ini. Sekarang pukul %s, hari %s, %d %s %d.",
+			now.Format("15.04"),
+			dayNames[now.Weekday()],
+			now.Day(),
+			monthNames[now.Month()-1],
+			now.Year(),
+		),
+	}
+
+	hasCoords := req.Latitude != nil && req.Longitude != nil &&
+		*req.Latitude >= -90 && *req.Latitude <= 90 &&
+		*req.Longitude >= -180 && *req.Longitude <= 180
+
+	if name := strings.TrimSpace(req.LocationName); name != "" {
+		parts = append(parts, fmt.Sprintf("Anda berada di %s.", name))
+	} else if hasCoords {
+		parts = append(parts, fmt.Sprintf("Anda berada di sekitar koordinat %.4f, %.4f.", *req.Latitude, *req.Longitude))
+	} else {
+		parts = append(parts, "Lokasi Anda belum tersedia.")
+	}
+
+	if hasCoords {
+		if weatherText, err := h.weather(ctx, *req.Latitude, *req.Longitude, 0, 0, now); err == nil {
+			parts = append(parts, weatherText)
+		} else {
+			parts = append(parts, "Informasi cuaca belum dapat diambil saat ini.")
+		}
+	} else {
+		parts = append(parts, "Cuaca belum dapat dicek karena lokasi belum tersedia.")
+	}
+
+	if req.BatteryLevel != nil {
+		battery := *req.BatteryLevel
+		msg := fmt.Sprintf("Baterai Anda saat ini %d persen.", battery)
+		if battery < 20 {
+			msg += " Segera isi daya ya."
+		}
+		parts = append(parts, msg)
+	} else {
+		parts = append(parts, "Informasi baterai belum tersedia.")
+	}
+
+	if h.schedules == nil || req.UserID == "" {
+		parts = append(parts, "Jadwal Anda belum dapat diakses saat ini.")
+	} else if items, err := h.schedules.ListSchedules(ctx, req.UserID, req.UserID); err != nil {
+		parts = append(parts, "Jadwal Anda belum dapat diakses saat ini.")
+	} else {
+		schedulePart := todayScheduleAnswer(items, now)
+		if len(items) > 0 && strings.HasPrefix(schedulePart, "Hari ini Anda tidak memiliki jadwal.") {
+			schedulePart = fmt.Sprintf("Hari ini Anda tidak memiliki jadwal. Total Anda memiliki %d jadwal tersimpan.", len(items))
+		}
+		parts = append(parts, schedulePart)
+	}
+
+	return Answer{
+		Answer: strings.Join(parts, " "),
+		Intent: "summary",
+	}
 }
 
 func requestLocation(req AskRequest) *time.Location {

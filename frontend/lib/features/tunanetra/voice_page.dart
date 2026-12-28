@@ -1833,6 +1833,7 @@ Future<void> _repeatActivePopup() async {
     await _speak(
       'Halo, selamat datang di ALICE. Tekan tombol mikrofon lalu ucapkan pertanyaan Anda. '
       'Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, baterai, atau jadwal Anda. '
+      'Ucapkan ringkasan untuk mendapatkan semua informasi tersebut sekaligus. '
       'Untuk jadwal, coba ucapkan: apa saja jadwal saya, jadwal saya hari ini, '
       'atau detail jadwal diikuti nama jadwalnya. '
       'Ucapkan bantuan untuk keterangan lain, dan ucapkan keluar untuk mengakhiri sesi.',
@@ -2938,7 +2939,7 @@ if (description.isNotEmpty) {
     lines.add('Hari: $day');
   }
 
-  final startDate = (request.startDate ?? '').trim();
+  final startDate = formatScheduleDateText(request.startDate ?? '');
   if (startDate.isNotEmpty) {
     lines.add('Tanggal mulai: $startDate');
   }
@@ -3047,7 +3048,7 @@ String _scheduleActionInstruction(String action) {
   final day = (request.day ?? '').trim();
   if (day.isNotEmpty) parts.add('hari $day');
 
-  final startDate = (request.startDate ?? '').trim();
+  final startDate = formatScheduleDateText(request.startDate ?? '');
   if (startDate.isNotEmpty) {
     parts.add('mulai tanggal $startDate');
   }
