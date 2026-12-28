@@ -189,7 +189,11 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 
 		// --- M1: auth inti ---
 		api.POST("/auth/register", authHandler.Register)
-		api.POST("/auth/login", authHandler.Login)
+		// Login dibatasi per IP (default 5 permintaan/menit, lihat
+		// LOGIN_RATE_LIMIT_PER_MINUTE) untuk memperlambat tebakan password.
+		api.POST("/auth/login",
+			middleware.RateLimit(cfg.LoginRateLimitPerMinute, time.Minute),
+			authHandler.Login)
 		api.POST("/auth/google", authHandler.GoogleLogin)
 		api.POST("/auth/facebook", authHandler.FacebookLogin)
 

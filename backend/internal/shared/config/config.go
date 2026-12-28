@@ -32,6 +32,10 @@ type Config struct {
 	DBSSLMode       string // "disable" di lokal, "require" di produksi
 	SessionTTLHours int    // umur token login, dalam jam
 
+	// LoginRateLimitPerMinute adalah batas percobaan POST /api/auth/login
+	// per alamat IP dalam satu menit (perlindungan brute force).
+	LoginRateLimitPerMinute int
+
 	// ProfileEncryptionKey adalah kunci AES-256 (32 byte) untuk mengenkripsi
 	// nomor telepon & alamat pendamping. Sudah dalam bentuk byte hasil
 	// decode base64, siap dipakai crypto.New.
@@ -72,6 +76,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("SESSION_TTL_HOURS harus berupa angka: %w", err)
 	}
 
+	loginLimit, err := strconv.Atoi(getEnv("LOGIN_RATE_LIMIT_PER_MINUTE", "5"))
+	if err != nil || loginLimit <= 0 {
+		return nil, fmt.Errorf("LOGIN_RATE_LIMIT_PER_MINUTE harus berupa angka lebih dari 0")
+	}
+
 	// Kunci enkripsi profil WAJIB ada dan sah. Kalau tidak, lebih baik
 	// aplikasi berhenti sekarang daripada diam-diam menyimpan nomor
 	// telepon & alamat dalam bentuk plaintext.
@@ -103,6 +112,7 @@ func Load() (*Config, error) {
 		DBName:                  getEnv("DB_NAME", "db_alice"),
 		DBSSLMode:               getEnv("DB_SSLMODE", "disable"),
 		SessionTTLHours:         ttl,
+		LoginRateLimitPerMinute: loginLimit,
 		ProfileEncryptionKey:    key,
 		GoogleClientID:          getEnv("GOOGLE_CLIENT_ID", ""),
 		FacebookAppID:           getEnv("FACEBOOK_APP_ID", ""),

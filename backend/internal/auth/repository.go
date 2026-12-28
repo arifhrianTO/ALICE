@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"alice-backend/internal/shared/database"
+	"alice-backend/internal/shared/sessiontoken"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -38,7 +39,8 @@ func (r *postgresSessionRepository) Create(ctx context.Context, s *Session) erro
 		VALUES ($1, $2, $3)`
 
 	return database.WithActor(ctx, r.pool, s.UserID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, query, s.UserID, s.SessionToken, s.ExpiredAt); err != nil {
+		tokenHash := sessiontoken.Hash(s.SessionToken)
+		if _, err := tx.Exec(ctx, query, s.UserID, tokenHash, s.ExpiredAt); err != nil {
 			return fmt.Errorf("simpan session: %w", err)
 		}
 		return nil
@@ -49,7 +51,7 @@ func (r *postgresSessionRepository) Create(ctx context.Context, s *Session) erro
 func (r *postgresSessionRepository) DeleteByToken(ctx context.Context, token string) error {
 	const query = `DELETE FROM "session" WHERE session_token = $1`
 
-	if _, err := r.pool.Exec(ctx, query, token); err != nil {
+	if _, err := r.pool.Exec(ctx, query, sessiontoken.Hash(token)); err != nil {
 		return fmt.Errorf("hapus session: %w", err)
 	}
 	return nil
