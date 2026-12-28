@@ -172,4 +172,21 @@ void main() {
       );
     });
   });
+
+  group('formatScheduleDateText', () {
+    test('mengubah format ISO menjadi teks Indonesia', () {
+      expect(formatScheduleDateText('2026-12-12'), '12 Desember 2026');
+      expect(formatScheduleDateText('2026-01-05'), '5 Januari 2026');
+      expect(
+        formatScheduleDateText('2026-08-17T00:00:00Z'),
+        '17 Agustus 2026',
+      );
+    });
+
+    test('mengembalikan string asli jika tidak dikenali atau kosong', () {
+      expect(formatScheduleDateText(''), '');
+      expect(formatScheduleDateText('   '), '');
+      expect(formatScheduleDateText('12 Desember 2026'), '12 Desember 2026');
+    });
+  });
 }

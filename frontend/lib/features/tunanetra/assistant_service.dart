@@ -49,6 +49,7 @@ class AssistantService {
     double? latitude;
     double? longitude;
     String? locationName;
+    final isSummary = _isSummaryQuestion(question);
     final needsLocation = _needsLocation(question);
     if (needsLocation) {
       try {
@@ -58,12 +59,14 @@ class AssistantService {
         locationName = resolved.name;
       } catch (e) {
         debugPrint('Lokasi tidak tersedia: $e');
-        // Cuaca/lokasi butuh lokasi dan internet sekaligus. Jangan membuat
-        // pengguna menebak mana yang belum aktif.
-        return AssistantReply(
-          answer: _locationDependentFailure(question),
-          intent: 'location_unavailable',
-        );
+        if (!isSummary) {
+          // Cuaca/lokasi butuh lokasi dan internet sekaligus. Jangan membuat
+          // pengguna menebak mana yang belum aktif.
+          return AssistantReply(
+            answer: _locationDependentFailure(question),
+            intent: 'location_unavailable',
+          );
+        }
       }
     }
 
@@ -103,7 +106,7 @@ class AssistantService {
     } catch (e) {
       debugPrint('Permintaan ke ALICE gagal: $e');
       return AssistantReply(
-        answer: needsLocation
+        answer: (needsLocation && !isSummary)
             ? _locationDependentFailure(question)
             : _networkFailure(),
         intent: 'offline',
@@ -116,7 +119,7 @@ class AssistantService {
     } catch (e) {
       debugPrint('Balasan ALICE tidak valid: $e');
       return AssistantReply(
-        answer: needsLocation
+        answer: (needsLocation && !isSummary)
             ? _locationDependentFailure(question)
             : _networkFailure(),
         intent: 'offline',
@@ -135,7 +138,19 @@ class AssistantService {
   }
 
   static bool _needsLocation(String question) =>
-      _isWeatherQuestion(question) || _isLocationQuestion(question);
+      _isWeatherQuestion(question) ||
+      _isLocationQuestion(question) ||
+      _isSummaryQuestion(question);
+
+  static bool _isSummaryQuestion(String question) {
+    final normalized = question.toLowerCase();
+    return [
+      'ringkasan',
+      'rangkuman',
+      'semua informasi',
+      'info lengkap',
+    ].any(normalized.contains);
+  }
 
   static bool _isWeatherQuestion(String question) {
     final normalized = question.toLowerCase();
@@ -160,6 +175,7 @@ class AssistantService {
   }
 
   static bool _isBatteryQuestion(String question) {
+    if (_isSummaryQuestion(question)) return true;
     final normalized = question.toLowerCase();
     return [
       'baterai',
