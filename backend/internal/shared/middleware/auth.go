@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"alice-backend/internal/shared/response"
+	"alice-backend/internal/shared/sessiontoken"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
@@ -40,7 +41,7 @@ func Auth(db *pgxpool.Pool) gin.HandlerFunc {
 			WHERE s.session_token = $1 AND s.expired_at > CURRENT_TIMESTAMP`
 
 		var userID, role string
-		err := db.QueryRow(c.Request.Context(), query, token).Scan(&userID, &role)
+		err := db.QueryRow(c.Request.Context(), query, sessiontoken.Hash(token)).Scan(&userID, &role)
 		if errors.Is(err, pgx.ErrNoRows) {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, response.Fail("sesi tidak valid atau sudah kedaluwarsa"))
 			return
