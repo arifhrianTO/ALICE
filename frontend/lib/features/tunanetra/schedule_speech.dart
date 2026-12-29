@@ -15,6 +15,46 @@ const Map<String, int> _months = {
   'juli': 7, 'agustus': 8, 'september': 9, 'oktober': 10, 'november': 11, 'desember': 12,
 };
 
+const List<String> _monthFullNames = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/// Mengubah tanggal ISO (mis. "2026-12-12") menjadi teks Indonesia
+/// seperti "12 Desember 2026". Mengembalikan string asli jika formatnya
+/// tidak dikenali, atau string kosong jika [raw] kosong.
+String formatScheduleDateText(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(trimmed);
+  if (match != null) {
+    final year = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final day = int.tryParse(match.group(3)!);
+    if (year != null && month != null && day != null && month >= 1 && month <= 12) {
+      return '$day ${_monthFullNames[month - 1]} $year';
+    }
+  }
+
+  final parsed = DateTime.tryParse(trimmed);
+  if (parsed != null) {
+    return '${parsed.day} ${_monthFullNames[parsed.month - 1]} ${parsed.year}';
+  }
+
+  return trimmed;
+}
+
 const Map<String, int> _numberWords = {
   'satu': 1, 'dua': 2, 'tiga': 3, 'empat': 4, 'lima': 5, 'enam': 6,
   'tujuh': 7, 'delapan': 8, 'sembilan': 9, 'sepuluh': 10, 'sebelas': 11, 'dua belas': 12,

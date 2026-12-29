@@ -383,3 +383,54 @@ func TestAskScheduleWithoutUser(t *testing.T) {
 		t.Fatalf("unexpected answer: %+v", answer)
 	}
 }
+
+func TestAskRingkasanCombinesAllInfo(t *testing.T) {
+	handler := NewHandler(fakeSchedules{items: sampleSchedules()})
+	battery := 18
+	answer, err := handler.Ask(context.Background(), AskRequest{
+		Question:              "ringkasan",
+		UserID:                "user-1",
+		LocationName:          "Batam Center",
+		TimezoneOffsetMinutes: 420,
+		BatteryLevel:          &battery,
+	})
+	if err != nil {
+		t.Fatalf("Ask() error = %v", err)
+	}
+	if answer.Intent != "summary" {
+		t.Fatalf("intent = %q, want %q", answer.Intent, "summary")
+	}
+	for _, want := range []string{
+		"Sekarang pukul",
+		"Anda berada di Batam Center",
+		"Baterai Anda saat ini 18 persen. Segera isi daya ya.",
+		"jadwal",
+	} {
+		if !strings.Contains(answer.Answer, want) {
+			t.Fatalf("answer %q missing %q", answer.Answer, want)
+		}
+	}
+}
+
+func TestAskRingkasanWithoutOptionalContext(t *testing.T) {
+	answer, err := NewHandler(nil).Ask(context.Background(), AskRequest{
+		Question:              "tolong berikan ringkasan hari ini",
+		TimezoneOffsetMinutes: 420,
+	})
+	if err != nil {
+		t.Fatalf("Ask() error = %v", err)
+	}
+	if answer.Intent != "summary" {
+		t.Fatalf("intent = %q, want %q", answer.Intent, "summary")
+	}
+	for _, want := range []string{
+		"Sekarang pukul",
+		"Lokasi Anda belum tersedia.",
+		"Informasi baterai belum tersedia.",
+		"Jadwal Anda belum dapat diakses saat ini.",
+	} {
+		if !strings.Contains(answer.Answer, want) {
+			t.Fatalf("answer %q missing %q", answer.Answer, want)
+		}
+	}
+}

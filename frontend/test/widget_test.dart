@@ -49,7 +49,7 @@ void main() {
       const MaterialApp(home: LoginPage(role: 'tunanetra')),
     );
 
-    expect(find.text('Masuk dengan Akun Google'), findsOneWidget);
+    expect(find.text('Masuk dengan Google'), findsOneWidget);
     expect(find.text('Masuk dengan Facebook'), findsOneWidget);
     expect(find.text('Masuk dengan Email'), findsNothing);
   });
@@ -61,7 +61,7 @@ void main() {
       const MaterialApp(home: LoginPage(role: 'pendamping')),
     );
 
-    expect(find.text('Masuk dengan Akun Google'), findsOneWidget);
+    expect(find.text('Masuk dengan Google'), findsOneWidget);
     expect(find.text('Masuk dengan Facebook'), findsOneWidget);
     expect(find.text('Masuk dengan Email'), findsOneWidget);
   });

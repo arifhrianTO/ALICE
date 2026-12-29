@@ -552,7 +552,7 @@ class LoginPage extends StatelessWidget {
               const SizedBox(height: 56),
 
               _LoginButton(
-                text: 'Masuk dengan Akun Google',
+                text: 'Masuk dengan Google',
                 background: Colors.white,
                 icon: Image.asset(
                   'assets/icons/Google.png',
@@ -724,14 +724,17 @@ class _LoginButton extends StatelessWidget {
                   SizedBox(width: 28, child: Center(child: icon)),
                   const SizedBox(width: 13),
                   Expanded(
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: LoginPage._ink,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: LoginPage._ink,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
