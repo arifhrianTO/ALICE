@@ -2,8 +2,42 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:alice_app/features/auth/login_page.dart';
 import 'package:alice_app/features/pendamping/beranda/tunanetra_location.dart';
+import 'package:alice_app/features/pendamping/koneksi/koneksi_data.dart';
+import 'package:alice_app/features/pendamping/koneksi/tautkan_tunanetra_data.dart';
 
 void main() {
+  test('Tunanetra memetakan connection_status dari backend', () {
+    final menunggu = Tunanetra.fromJson({
+      'id': 'tn-1',
+      'name': 'Rani',
+      'email': 'rani@example.com',
+      'connection_status': 'Menunggu',
+    });
+    final terhubung = Tunanetra.fromJson({
+      'id': 'tn-2',
+      'name': 'Budi',
+      'email': 'budi@example.com',
+      'connection_status': 'Terhubung',
+    });
+    final ditolak = Tunanetra.fromJson({
+      'id': 'tn-3',
+      'name': 'Sari',
+      'email': 'sari@example.com',
+      'connection_status': 'Ditolak',
+    });
+    final belum = Tunanetra.fromJson({
+      'id': 'tn-4',
+      'name': 'Dewi',
+      'email': 'dewi@example.com',
+      'connection_status': '',
+    });
+
+    expect(menunggu.connectionStatus, ConnectionStatus.menunggu);
+    expect(terhubung.connectionStatus, ConnectionStatus.terhubung);
+    expect(ditolak.connectionStatus, ConnectionStatus.ditolak);
+    expect(belum.connectionStatus, isNull);
+  });
+
   test('TunanetraLocation carries identity and telemetry', () {
     const loc = TunanetraLocation(
       id: 'tn-test',

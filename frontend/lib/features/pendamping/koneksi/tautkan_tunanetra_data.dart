@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/api_config.dart';
+import 'koneksi_data.dart';
 
 // =====================================================================
 //  DATA TUNANETRA
@@ -15,10 +16,15 @@ class Tunanetra {
   final String name;
   final String email;
 
+  /// Status pengajuan tautan milik pendamping yang sedang login.
+  /// Null berarti belum pernah diajukan.
+  final ConnectionStatus? connectionStatus;
+
   const Tunanetra({
     required this.id,
     required this.name,
     required this.email,
+    this.connectionStatus,
   });
 
   factory Tunanetra.fromJson(Map<String, dynamic> json) {
@@ -26,7 +32,21 @@ class Tunanetra {
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
       email: json['email'] as String? ?? '',
+      connectionStatus: _parseConnectionStatus(json['connection_status']),
     );
+  }
+}
+
+ConnectionStatus? _parseConnectionStatus(dynamic raw) {
+  switch ((raw ?? '').toString().trim().toLowerCase()) {
+    case 'menunggu':
+      return ConnectionStatus.menunggu;
+    case 'terhubung':
+      return ConnectionStatus.terhubung;
+    case 'ditolak':
+      return ConnectionStatus.ditolak;
+    default:
+      return null;
   }
 }
 
@@ -56,12 +76,12 @@ class TunanetraService {
     final token = prefs.getString('session_token') ?? '';
 
     final url = Uri.parse('${ApiConfig.baseUrl}/api/tunanetra/accounts');
-    final response = await http.get(
-      url,
-      headers: {
-        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-      },
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(
+          url,
+          headers: {if (token.isNotEmpty) 'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 10));
 
     if (response.statusCode == 401) {
       throw TunanetraException(
