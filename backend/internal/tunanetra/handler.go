@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"alice-backend/internal/shared/response"
-	"alice-backend/internal/user"
 
 	"github.com/gin-gonic/gin"
 )
@@ -24,19 +23,14 @@ func NewHandler(svc *Service) *Handler {
 // ListAccounts melayani `GET /api/tunanetra/accounts`.
 //
 // Endpoint ini mengembalikan akun tunanetra ASLI dari database untuk halaman
-// "Tautkan Tunanetra". Balasannya memakai bentuk baku response.Response.
+// "Tautkan Tunanetra", lengkap dengan status tautan milik pendamping yang
+// sedang login (Menunggu/Terhubung/Ditolak/kosong).
 func (h *Handler) ListAccounts(c *gin.Context) {
-	accounts, err := h.svc.ListAccounts(c.Request.Context())
+	accounts, err := h.svc.ListAccounts(c.Request.Context(), c.GetString("user_id"))
 	if err != nil {
 		log.Printf("[ERROR] daftar tunanetra gagal: %v", err)
 		c.JSON(http.StatusInternalServerError, response.Fail("terjadi kesalahan pada server"))
 		return
-	}
-
-	// Hasil kosong dikirim sebagai array `[]`, bukan `null`, supaya
-	// aplikasi tidak perlu menebak bentuknya.
-	if accounts == nil {
-		accounts = []user.Account{}
 	}
 
 	c.JSON(http.StatusOK, response.OK("daftar tunanetra berhasil diambil", accounts))

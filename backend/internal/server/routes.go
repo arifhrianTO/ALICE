@@ -31,6 +31,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
 // uploadDir adalah folder di server tempat file unggahan pengguna
 // disimpan (foto profil ada di uploads/profile). Alamatnya relatif
 // terhadap folder tempat server dijalankan.
@@ -89,7 +90,7 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	r.NoMethod(func(c *gin.Context) {
 		c.JSON(http.StatusMethodNotAllowed, response.Fail("method tidak didukung untuk endpoint ini"))
 	})
-		// File unggahan (foto profil) disajikan langsung. Alamatnya tidak
+	// File unggahan (foto profil) disajikan langsung. Alamatnya tidak
 	// bisa ditebak karena nama file acak. Daftar isi folder tidak
 	// ditampilkan oleh r.Static.
 	r.Static("/uploads", uploadDir)
@@ -141,7 +142,8 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	authHandler := auth.NewHandler(authService)
 	profileService := profile.NewService(userRepo, uploadDir)
 	profileHandler := profile.NewHandler(profileService)
-	tunanetraService := tunanetra.NewService(userRepo)
+	tunanetraRepo := tunanetra.NewRepository(db)
+	tunanetraService := tunanetra.NewService(tunanetraRepo)
 	tunanetraHandler := tunanetra.NewHandler(tunanetraService)
 	requestRepo := request.NewRepository(db)
 	requestService := request.NewService(requestRepo, userRepo, notificationService)
@@ -149,7 +151,6 @@ func Setup(db *pgxpool.Pool, cfg *config.Config) (*gin.Engine, error) {
 	notificationHandler := notification.NewHandler(notificationService)
 	health := system.NewHealthHandler(db)
 
-	tunanetraRepo := tunanetra.NewRepository(db)
 	tunanetraSearch := tunanetra.NewSearchHandler(tunanetraRepo)
 	scheduleRepo := schedule.NewRepository(db)
 	scheduleHandler := schedule.NewHandler(scheduleRepo, notificationService)

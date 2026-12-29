@@ -264,6 +264,45 @@ func TestCreateSucceedsWhenNotifyFails(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsPendingAndConnected(t *testing.T) {
+	users := &fakeUsers{profiles: map[string]*user.Profile{
+		"tn-1": tunanetraProfile("tn-1", "Rani"),
+	}}
+
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{
+			name: "masih menunggu",
+			err:  request.ErrAlreadyPending,
+			want: "menunggu",
+		},
+		{
+			name: "sudah terhubung",
+			err:  request.ErrAlreadyConnected,
+			want: "terhubung",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &fakeRepo{createErr: tc.err}
+			svc := request.NewService(repo, users, nil)
+
+			_, err := svc.Create(context.Background(), "pend-1", "tn-1")
+			var ve *request.ValidationError
+			if !errors.As(err, &ve) {
+				t.Fatalf("seharusnya ValidationError, dapat %v", err)
+			}
+			if !strings.Contains(strings.ToLower(ve.Message), tc.want) {
+				t.Fatalf("pesan tidak memuat %q: %q", tc.want, ve.Message)
+			}
+		})
+	}
+}
+
 func TestCreateRejectsNonTunanetraTarget(t *testing.T) {
 	repo := &fakeRepo{}
 	users := &fakeUsers{profiles: map[string]*user.Profile{

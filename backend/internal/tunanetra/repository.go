@@ -19,11 +19,27 @@ type SearchItem struct {
 	Email  string `json:"email"`
 }
 
+// AccountItem adalah akun tunanetra untuk halaman "Tautkan Tunanetra",
+// lengkap dengan status pengajuan milik pendamping yang sedang login.
+//
+// ConnectionStatus kosong berarti belum ada pengajuan. Nilai lainnya
+// mengikuti enum request_status: "Menunggu", "Terhubung", atau "Ditolak".
+type AccountItem struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	Email            string `json:"email"`
+	ConnectionStatus string `json:"connection_status"`
+}
+
 // Repository adalah kontrak pencarian pengguna tunanetra.
 type Repository interface {
 	// Search mencari tunanetra berdasarkan nama atau email.
 	// Keyword kosong berarti tampilkan semua (dibatasi limit).
 	Search(ctx context.Context, keyword string, limit int) ([]SearchItem, error)
+
+	// ListAccounts mengambil semua akun tunanetra beserta status tautan
+	// terhadap pendamping tertentu.
+	ListAccounts(ctx context.Context, companionID string) ([]AccountItem, error)
 }
 
 type postgresRepository struct {
@@ -74,5 +90,44 @@ func (r *postgresRepository) Search(ctx context.Context, keyword string, limit i
 		return nil, fmt.Errorf("baca hasil pencarian tunanetra: %w", err)
 	}
 
+	return items, nil
+}
+
+// ListAccounts mengambil semua akun tunanetra yang terdaftar, diurutkan
+// menurut nama, beserta status pengajuan tautan milik pendamping [companionID].
+//
+// LEFT JOIN ke tabel request membuat akun yang belum pernah diajukan tetap
+// muncul dengan connection_status kosong.
+func (r *postgresRepository) ListAccounts(ctx context.Context, companionID string) ([]AccountItem, error) {
+	const query = `
+		SELECT u.user_id::text, u.name, COALESCE(u.email, ''),
+		       COALESCE(r.status::text, '')
+		FROM public."user" u
+		LEFT JOIN public.request r
+		       ON r.visually_impaired_id = u.user_id
+		      AND r.companion_id = $1::uuid
+		WHERE u.role = 'tunanetra'
+		  AND u.email IS NOT NULL
+		ORDER BY lower(u.name)`
+
+	rows, err := r.pool.Query(ctx, query, companionID)
+	if err != nil {
+		return nil, fmt.Errorf("daftar akun tunanetra: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]AccountItem, 0)
+	for rows.Next() {
+		var item AccountItem
+		if err := rows.Scan(
+			&item.ID, &item.Name, &item.Email, &item.ConnectionStatus,
+		); err != nil {
+			return nil, fmt.Errorf("baca akun tunanetra: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("baca akun tunanetra: %w", err)
+	}
 	return items, nil
 }

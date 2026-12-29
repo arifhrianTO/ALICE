@@ -17,9 +17,17 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// ErrNotFound dikembalikan kalau pengajuan yang mau dihapus tidak ada,
-// atau bukan milik pendamping yang meminta.
-var ErrNotFound = errors.New("request: pengajuan tidak ditemukan")
+var (
+	// ErrNotFound dikembalikan kalau pengajuan yang mau dihapus tidak ada,
+	// atau bukan milik pendamping yang meminta.
+	ErrNotFound = errors.New("request: pengajuan tidak ditemukan")
+
+	// ErrAlreadyPending: pengajuan ke tunanetra yang sama masih "Menunggu".
+	ErrAlreadyPending = errors.New("request: pengajuan masih menunggu")
+
+	// ErrAlreadyConnected: pendamping sudah "Terhubung" dengan tunanetra itu.
+	ErrAlreadyConnected = errors.New("request: tunanetra sudah terhubung")
+)
 
 // Repository adalah kontrak akses tabel `request`.
 //
@@ -163,27 +171,63 @@ func (r *postgresRepository) ListIncoming(ctx context.Context, tunanetraID strin
 	return items, nil
 }
 
-// Create membuat (atau mengaktifkan kembali) pengajuan berstatus "Menunggu".
+// Create membuat pengajuan berstatus "Menunggu".
+//
+// Pengajuan ulang hanya boleh kalau status sebelumnya "Ditolak". Kalau
+// masih "Menunggu" atau sudah "Terhubung", operasi ditolak supaya tombol
+// yang terlanjur ditekan dua kali tidak mengubah tautan yang sudah ada.
 //
 // Tabel `request` punya trigger audit, jadi operasinya dibungkus
 // database.WithActor agar trigger tahu siapa pelakunya.
 func (r *postgresRepository) Create(ctx context.Context, companionID, visuallyImpairedID string) (*Request, error) {
-	const upsert = `
+	const selectExisting = `
+		SELECT status::text
+		FROM request
+		WHERE companion_id = $1 AND visually_impaired_id = $2
+		FOR UPDATE`
+
+	const insertNew = `
 		INSERT INTO request (companion_id, visually_impaired_id, status)
-		VALUES ($1, $2, 'Menunggu')
-		ON CONFLICT (visually_impaired_id, companion_id)
-		DO UPDATE SET status = 'Menunggu',
-		              request_at = CURRENT_TIMESTAMP,
-		              responded_at = NULL`
+		VALUES ($1, $2, 'Menunggu')`
+
+	const reopenRejected = `
+		UPDATE request
+		SET status = 'Menunggu',
+		    request_at = CURRENT_TIMESTAMP,
+		    responded_at = NULL
+		WHERE companion_id = $1
+		  AND visually_impaired_id = $2
+		  AND status = 'Ditolak'`
 
 	const selectOne = kolomSelect + `
 		WHERE r.companion_id = $1 AND r.visually_impaired_id = $2`
 
 	var created Request
 	err := database.WithActor(ctx, r.pool, companionID, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, upsert, companionID, visuallyImpairedID); err != nil {
-			return fmt.Errorf("simpan pengajuan: %w", err)
+		var existing string
+		err := tx.QueryRow(ctx, selectExisting, companionID, visuallyImpairedID).Scan(&existing)
+		switch {
+		case err == nil:
+			switch existing {
+			case StatusMenunggu:
+				return ErrAlreadyPending
+			case StatusTerhubung:
+				return ErrAlreadyConnected
+			case StatusDitolak:
+				if _, err := tx.Exec(ctx, reopenRejected, companionID, visuallyImpairedID); err != nil {
+					return fmt.Errorf("aktifkan kembali pengajuan: %w", err)
+				}
+			default:
+				return fmt.Errorf("status pengajuan tidak dikenal: %q", existing)
+			}
+		case errors.Is(err, pgx.ErrNoRows):
+			if _, err := tx.Exec(ctx, insertNew, companionID, visuallyImpairedID); err != nil {
+				return fmt.Errorf("simpan pengajuan: %w", err)
+			}
+		default:
+			return fmt.Errorf("cek pengajuan yang ada: %w", err)
 		}
+
 		if err := tx.QueryRow(ctx, selectOne, companionID, visuallyImpairedID).Scan(
 			&created.ID,
 			&created.VisuallyImpairedID,
