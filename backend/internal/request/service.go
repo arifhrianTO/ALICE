@@ -2,6 +2,7 @@ package request
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -86,7 +87,14 @@ func (s *Service) Create(ctx context.Context, companionID, visuallyImpairedID st
 
 	created, err := s.repo.Create(ctx, companionID, viID)
 	if err != nil {
-		return nil, err
+		switch {
+		case errors.Is(err, ErrAlreadyPending):
+			return nil, invalid("pengajuan tautan ke tunanetra ini masih menunggu jawaban")
+		case errors.Is(err, ErrAlreadyConnected):
+			return nil, invalid("tunanetra ini sudah terhubung dengan Anda")
+		default:
+			return nil, err
+		}
 	}
 
 	// Data sudah aman tersimpan. Pemberitahuan ke tunanetra dijalankan di

@@ -36,6 +36,9 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
   /// Pencarian & pagination dikerjakan di sisi klien dari daftar ini.
   List<Tunanetra> _all = const [];
 
+  /// True selama pengajuan tautan sedang dikirim ke backend.
+  bool _submitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -90,9 +93,11 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return _all;
     return _all
-        .where((t) =>
-            t.name.toLowerCase().contains(q) ||
-            t.email.toLowerCase().contains(q))
+        .where(
+          (t) =>
+              t.name.toLowerCase().contains(q) ||
+              t.email.toLowerCase().contains(q),
+        )
         .toList();
   }
 
@@ -102,9 +107,11 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
   }
 
   Future<void> _onTautkan(Tunanetra person) async {
+    if (_submitting) return;
     final ok = await showTautkanDialog(context, person);
     if (!ok || !mounted) return;
 
+    setState(() => _submitting = true);
     try {
       // Kirim pengajuan tautan ke backend; statusnya "Menunggu" sampai
       // tunanetra menyetujuinya. Halaman "Terhubung" membacanya lagi.
@@ -115,10 +122,15 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
       Navigator.of(context).pop(true);
     } on ConnectionException catch (e) {
       if (!mounted) return;
+      setState(() => _submitting = false);
       showTautkanSnack(context, e.message);
     } catch (_) {
       if (!mounted) return;
-      showTautkanSnack(context, 'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.');
+      setState(() => _submitting = false);
+      showTautkanSnack(
+        context,
+        'Tidak dapat terhubung. Pastikan koneksi internet aktif, lalu coba lagi.',
+      );
     }
   }
 
@@ -178,8 +190,10 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
       // halaman lama meluncur keluar, plus fade halus.
       transitionBuilder: (child, anim) {
         final begin = Offset(_forward ? 1.0 : -1.0, 0);
-        final slide =
-            Tween<Offset>(begin: begin, end: Offset.zero).animate(anim);
+        final slide = Tween<Offset>(
+          begin: begin,
+          end: Offset.zero,
+        ).animate(anim);
         return ClipRect(
           child: FadeTransition(
             opacity: anim,
@@ -203,6 +217,7 @@ class _TautkanTunanetraPageState extends State<TautkanTunanetraPage> {
                     if (i > 0) const SizedBox(height: 10),
                     _TunanetraCard(
                       person: pageItems[i],
+                      submitting: _submitting,
                       onTautkan: () => _onTautkan(pageItems[i]),
                     ),
                   ],
@@ -236,8 +251,11 @@ class _Header extends StatelessWidget {
                 color: kPurple,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.chevron_left_rounded,
-                  color: Colors.white, size: 24),
+              child: const Icon(
+                Icons.chevron_left_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -307,8 +325,11 @@ class _SearchBar extends StatelessWidget {
                 color: kPurple,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.search_rounded,
-                  color: Colors.white, size: 24),
+              child: const Icon(
+                Icons.search_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
             ),
           ],
         ),
@@ -323,11 +344,43 @@ class _SearchBar extends StatelessWidget {
 class _TunanetraCard extends StatelessWidget {
   final Tunanetra person;
   final VoidCallback onTautkan;
+  final bool submitting;
 
-  const _TunanetraCard({required this.person, required this.onTautkan});
+  const _TunanetraCard({
+    required this.person,
+    required this.onTautkan,
+    this.submitting = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final status = person.connectionStatus;
+    final String label;
+    final Color color;
+    final bool enabled;
+    switch (status) {
+      case ConnectionStatus.menunggu:
+        label = 'Menunggu';
+        color = const Color(0xFFF59E0B);
+        enabled = false;
+        break;
+      case ConnectionStatus.terhubung:
+        label = 'Terhubung';
+        color = const Color(0xFF2E7D32);
+        enabled = false;
+        break;
+      case ConnectionStatus.ditolak:
+        label = 'Tautkan Lagi';
+        color = kTitleIndigo;
+        enabled = true;
+        break;
+      case null:
+        label = 'Tautkan';
+        color = kTitleIndigo;
+        enabled = true;
+        break;
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
       decoration: BoxDecoration(
@@ -383,7 +436,12 @@ class _TunanetraCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          _LinkButton(onTap: onTautkan),
+          _LinkButton(
+            label: submitting ? 'Mengirim...' : label,
+            color: color,
+            enabled: enabled && !submitting,
+            onTap: onTautkan,
+          ),
         ],
       ),
     );
@@ -392,32 +450,40 @@ class _TunanetraCard extends StatelessWidget {
 
 class _LinkButton extends StatelessWidget {
   final VoidCallback onTap;
+  final String label;
+  final Color color;
+  final bool enabled;
 
-  const _LinkButton({required this.onTap});
+  const _LinkButton({
+    required this.onTap,
+    this.label = 'Tautkan',
+    this.color = kTitleIndigo,
+    this.enabled = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: kTitleIndigo,
+      color: color,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        onTap: enabled ? onTap : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-               Image(
+              const Image(
                 image: AssetImage('assets/icons/link.png'),
                 width: 16,
                 height: 16,
                 color: Colors.white,
               ),
-              SizedBox(width: 5),
+              const SizedBox(width: 5),
               Text(
-                'Tautkan',
-                style: TextStyle(
+                label,
+                style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w600,
                   fontSize: 13,
@@ -457,12 +523,12 @@ class _StatusState extends StatelessWidget {
   final VoidCallback? onRetry;
 
   const _StatusState.loading()
-      : message = 'Memuat daftar tunanetra...',
-        loading = true,
-        onRetry = null;
+    : message = 'Memuat daftar tunanetra...',
+      loading = true,
+      onRetry = null;
 
   const _StatusState.error(this.message, {required this.onRetry})
-      : loading = false;
+    : loading = false;
 
   @override
   Widget build(BuildContext context) {
@@ -689,4 +755,3 @@ class _PageNav extends StatelessWidget {
     );
   }
 }
-

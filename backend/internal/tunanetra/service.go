@@ -1,29 +1,31 @@
 package tunanetra
 
-import (
-	"context"
-
-	"alice-backend/internal/user"
-)
+import "context"
 
 // Service adalah logika bisnis fitur tunanetra.
 //
-// Ia sengaja tidak menulis SQL sendiri. Semua akses ke tabel "user"
-// tetap lewat user.Repository, karena tabel itu milik fitur user.
-// Padanan pola ini sudah dipakai fitur profile.
+// Akses data tetap lewat Repository; service hanya merapikan bentuk hasil.
 type Service struct {
-	users user.Repository
+	repo Repository
 }
 
-// NewService merakit Service dengan repository pengguna.
-func NewService(users user.Repository) *Service {
-	return &Service{users: users}
+// NewService merakit Service dengan repository tunanetra.
+func NewService(repo Repository) *Service {
+	return &Service{repo: repo}
 }
 
 // ListAccounts mengembalikan daftar akun pengguna tunanetra yang
-// benar-benar terdaftar di aplikasi, diurutkan menurut nama.
+// benar-benar terdaftar di aplikasi, diurutkan menurut nama, beserta
+// status pengajuan tautan milik pendamping [companionID].
 //
 // Hanya peran "tunanetra" yang diambil; pendamping tidak ikut.
-func (s *Service) ListAccounts(ctx context.Context) ([]user.Account, error) {
-	return s.users.ListAccountsByRole(ctx, user.RoleTunanetra)
+func (s *Service) ListAccounts(ctx context.Context, companionID string) ([]AccountItem, error) {
+	items, err := s.repo.ListAccounts(ctx, companionID)
+	if err != nil {
+		return nil, err
+	}
+	if items == nil {
+		items = []AccountItem{}
+	}
+	return items, nil
 }
