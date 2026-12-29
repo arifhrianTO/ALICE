@@ -10,6 +10,14 @@ type Status struct {
 	BatteryLevel *int     `json:"battery_level"` // 0..100
 	Temperature  *float64 `json:"temperature"`   // derajat Celsius
 	LastSeenAt   *string  `json:"last_seen_at"`  // "YYYY-MM-DDTHH:MM:SS"
+
+	// IsOnline benar kalau perangkat tunanetra masih mengirim heartbeat
+	// (last_seen_at belum basi) dan tidak sedang logout.
+	IsOnline bool `json:"is_online"`
+
+	// SecondsSinceSeen adalah umur heartbeat terakhir menurut jam server.
+	// Nil kalau perangkat belum pernah mengirim data.
+	SecondsSinceSeen *int `json:"seconds_since_seen"`
 }
 
 // UpdateInput adalah data yang dikirim aplikasi tunanetra tentang dirinya.

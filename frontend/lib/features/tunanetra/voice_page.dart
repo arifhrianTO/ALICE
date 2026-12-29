@@ -2618,6 +2618,10 @@ Future<void> _repeatActivePopup() async {
     if (_loggingOut) return;
     _loggingOut = true;
 
+    // Hentikan pengiriman data perangkat supaya perangkat tidak terus
+    // mencoba mengirim dengan token yang sebentar lagi dihapus.
+    DeviceReporter.stop();
+
     // Hentikan semua aktivitas lain lebih dulu.
     _wakeActive = false;
     _awaitingLogoutConfirmation = false;
@@ -2754,6 +2758,7 @@ Future<void> _repeatActivePopup() async {
   @override
   void dispose() {
     _disposed = true;
+    DeviceReporter.stop();
     AlarmJadwal.aktif.removeListener(_onAlarm);
     WidgetsBinding.instance.removeObserver(this);
     _requestPollTimer?.cancel();
@@ -2784,6 +2789,7 @@ Future<void> _repeatActivePopup() async {
       if (!_loggingOut) {
         _startRequestPolling();
         unawaited(_checkReadiness());
+        DeviceReporter.triggerNow();
       }
     } else {
       // Berhenti memeriksa saat aplikasi tidak di depan, supaya tidak

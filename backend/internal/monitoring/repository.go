@@ -59,10 +59,19 @@ func NewRepository(pool *pgxpool.Pool) Repository {
 func (r *postgresRepository) GetStatus(ctx context.Context, userID, tunanetraID string) (*Status, error) {
 	// Izin baca dicek di query yang sama: pemilik sendiri, atau pendamping
 	// yang berstatus Terhubung di tabel request.
+	//
+	// Online dihitung dari dua syarat: flag is_online (false setelah logout)
+	// dan heartbeat terakhir masih segar (<= 45 detik). Jadi perangkat yang
+	// mati, jaringan putus, atau aplikasi ditutup otomatis dianggap offline.
 	const query = `
 		SELECT v.user_id::text, v.latitude, v.longitude, v.location_address,
 		       v.battery_level::int, v.temperature_c::float8,
-		       to_char(v.last_seen_at, 'YYYY-MM-DD"T"HH24:MI:SS')
+		       to_char(v.last_seen_at, 'YYYY-MM-DD"T"HH24:MI:SS'),
+		       (v.is_online AND v.last_seen_at IS NOT NULL
+		        AND v.last_seen_at >= now() - interval '45 seconds') AS is_online,
+		       CASE WHEN v.last_seen_at IS NULL THEN NULL
+		            ELSE GREATEST(0, EXTRACT(EPOCH FROM (now() - v.last_seen_at))::int)
+		       END AS seconds_since_seen
 		FROM public.visually_impaired v
 		WHERE v.user_id = $2::uuid
 		  AND (
@@ -79,6 +88,7 @@ func (r *postgresRepository) GetStatus(ctx context.Context, userID, tunanetraID 
 	err := r.pool.QueryRow(ctx, query, userID, tunanetraID).Scan(
 		&s.TunanetraID, &s.Latitude, &s.Longitude, &s.Address,
 		&s.BatteryLevel, &s.Temperature, &s.LastSeenAt,
+		&s.IsOnline, &s.SecondsSinceSeen,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -99,7 +109,8 @@ func (r *postgresRepository) UpdateMyStatus(ctx context.Context, userID string, 
 		    location_address = CASE WHEN $2::float8 IS NOT NULL THEN $4::text ELSE location_address END,
 		    battery_level = COALESCE($5::smallint, battery_level),
 		    temperature_c = COALESCE($6::numeric, temperature_c),
-		    last_seen_at  = now()
+		    last_seen_at  = now(),
+		    is_online     = true
 		WHERE user_id = $1::uuid`
 
 	tag, err := r.pool.Exec(ctx, query,
