@@ -9,29 +9,34 @@ import 'package:geolocator/geolocator.dart';
 import 'address_formatter.dart';
 import 'monitoring_service.dart';
 
-/// Mengirim lokasi, alamat, dan baterai perangkat tunanetra ke server secara
-/// berkala, supaya pendamping bisa memantaunya di Beranda.
+/// Mengirim lokasi, alamat, baterai, dan suhu perangkat tunanetra ke server
+/// secara berkala, supaya pendamping bisa memantaunya di Beranda.
 ///
 /// Pemakaian (di aplikasi tunanetra, setelah login):
 ///   DeviceReporter.start();
-/// dan saat logout:
+/// dan saat logout / halaman ditutup:
 ///   DeviceReporter.stop();
 ///
-/// Izin lokasi diminta satu kali per sesi aplikasi kalau belum diberikan.
-/// Kalau ditolak, pengiriman lokasi dilewati (baterai tetap dikirim) dan
-/// izin tidak diminta berulang-ulang.
+/// Baterai & suhu dikirim lebih dulu tanpa menunggu GPS/geocoding, supaya
+/// data penting tetap cepat sampai walaupun lokasi lambat atau izin belum
+/// diberikan. Lokasi dikirim terpisah; alamat menyusul setelah geocoding.
 class DeviceReporter {
-  static const _interval = Duration(seconds: 30);
+  /// Heartbeat baterai/suhu dan lokasi. Cukup cepat untuk pemantauan,
+  /// tapi tidak terlalu boros baterai.
+  static const _interval = Duration(seconds: 10);
 
   /// Alamat dicari ulang hanya kalau perangkat sudah berpindah sejauh ini.
-  /// Menghindari panggilan geocoder tiap 30 detik saat perangkat diam.
   static const _regeocodeMeters = 50.0;
+
+  static const _locationTimeout = Duration(seconds: 5);
+  static const _geocodeTimeout = Duration(seconds: 5);
 
   /// Saluran ke kode Android (MainActivity.kt) untuk membaca suhu baterai.
   static const _channel = MethodChannel('alice/device');
 
   static Timer? _timer;
-  static bool _sending = false;
+  static bool _sendingBasic = false;
+  static bool _sendingLocation = false;
 
   /// Izin sudah pernah diminta pada sesi ini.
   static bool _askedPermission = false;
@@ -55,8 +60,14 @@ class DeviceReporter {
   static void start() {
     if (_timer != null) return;
     debugPrint('DeviceReporter: mulai');
-    _send();
-    _timer = Timer.periodic(_interval, (_) => _send());
+    _tick();
+    _timer = Timer.periodic(_interval, (_) => _tick());
+  }
+
+  /// Kirim sekarang juga (dipakai saat aplikasi kembali ke depan).
+  static void triggerNow() {
+    if (_timer == null) return;
+    _tick();
   }
 
   static void stop() {
@@ -66,41 +77,73 @@ class DeviceReporter {
     _addressText = null;
   }
 
-  static Future<void> _send() async {
-    // Jangan menumpuk kalau pengiriman sebelumnya belum selesai.
-    if (_sending) return;
-    _sending = true;
+  static void _tick() {
+    unawaited(_sendBasic());
+    unawaited(_sendLocation());
+  }
+
+  /// Kirim baterai & suhu tanpa menunggu lokasi. Keduanya dibaca paralel.
+  static Future<void> _sendBasic() async {
+    if (_sendingBasic) return;
+    _sendingBasic = true;
 
     try {
-      final position = await _position();
-      final battery = await _battery();
-      final temperature = await _temperature();
-      final address = position == null ? null : await _addressFor(position);
+      final batteryFuture = _battery();
+      final temperatureFuture = _temperature();
+      final battery = await batteryFuture;
+      final temperature = await temperatureFuture;
 
-      debugPrint(
-        'DeviceReporter: lokasi=${position?.latitude},${position?.longitude} '
-        'baterai=$battery suhu=$temperature alamat=$address',
-      );
-
-      // Tidak ada yang bisa dikirim.
-      if (position == null && battery == null && temperature == null) {
-        debugPrint('DeviceReporter: tidak ada data, pengiriman dilewati');
+      if (battery == null && temperature == null) {
+        debugPrint('DeviceReporter: baterai & suhu tidak tersedia');
         return;
       }
 
       await MonitoringService.updateMyStatus(
-        latitude: position?.latitude,
-        longitude: position?.longitude,
-        address: address,
         batteryLevel: battery,
         temperature: temperature,
       );
-      debugPrint('DeviceReporter: terkirim');
+      debugPrint('DeviceReporter: baterai=$battery suhu=$temperature terkirim');
     } catch (e) {
       // Dicoba lagi pada giliran berikutnya.
-      debugPrint('Gagal mengirim data perangkat ($e)');
+      debugPrint('Gagal mengirim baterai/suhu ($e)');
     } finally {
-      _sending = false;
+      _sendingBasic = false;
+    }
+  }
+
+  /// Kirim lokasi terpisah dari baterai/suhu. Koordinat dikirim lebih dulu;
+  /// alamat hasil geocoding menyusul kalau berhasil didapat.
+  static Future<void> _sendLocation() async {
+    if (_sendingLocation) return;
+    _sendingLocation = true;
+
+    try {
+      final position = await _position();
+      if (position == null) return;
+
+      final cachedAddress = _cachedAddressFor(position);
+      await MonitoringService.updateMyStatus(
+        latitude: position.latitude,
+        longitude: position.longitude,
+        address: cachedAddress,
+      );
+      debugPrint(
+        'DeviceReporter: lokasi=${position.latitude},${position.longitude} '
+        'terkirim',
+      );
+
+      if (cachedAddress == null) {
+        final text = await _geocode(position);
+        if (text != null && _timer != null) {
+          await MonitoringService.updateMyStatus(address: text);
+          debugPrint('DeviceReporter: alamat terkirim');
+        }
+      }
+    } catch (e) {
+      // Dicoba lagi pada giliran berikutnya.
+      debugPrint('Gagal mengirim lokasi ($e)');
+    } finally {
+      _sendingLocation = false;
     }
   }
 
@@ -133,38 +176,48 @@ class DeviceReporter {
         return null;
       }
 
-      return await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 10),
-        ),
-      );
+      try {
+        return await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: _locationTimeout,
+          ),
+        );
+      } catch (e) {
+        // Kalau GPS belum dapat fix dalam batas waktu, pakai posisi terakhir
+        // yang diketahui supaya pemantauan tetap punya titik.
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null) {
+          debugPrint('DeviceReporter: pakai lokasi terakhir ($e)');
+          return last;
+        }
+        rethrow;
+      }
     } catch (e) {
       debugPrint('DeviceReporter: gagal membaca lokasi ($e)');
       return null;
     }
   }
 
-  /// Alamat teks untuk [p]. Memakai hasil sebelumnya kalau perangkat belum
-  /// berpindah jauh. Null kalau alamat tidak bisa dicari; server lalu
-  /// menyimpan alamat kosong dan Beranda menampilkan koordinatnya.
-  static Future<String?> _addressFor(Position p) async {
+  static String? _cachedAddressFor(Position p) {
     final last = _addressPoint;
-    if (last != null &&
-        Geolocator.distanceBetween(
-              last.latitude,
-              last.longitude,
-              p.latitude,
-              p.longitude,
-            ) <
-            _regeocodeMeters) {
-      return _addressText;
-    }
+    if (last == null || _addressText == null) return null;
+    final distance = Geolocator.distanceBetween(
+      last.latitude,
+      last.longitude,
+      p.latitude,
+      p.longitude,
+    );
+    return distance < _regeocodeMeters ? _addressText : null;
+  }
 
+  /// Alamat teks untuk [p]. Null kalau alamat tidak bisa dicari; server lalu
+  /// menyimpan alamat kosong dan Beranda menampilkan koordinatnya.
+  static Future<String?> _geocode(Position p) async {
     try {
       final marks = await _geocoding
           .placemarkFromCoordinates(p.latitude, p.longitude)
-          .timeout(const Duration(seconds: 8));
+          .timeout(_geocodeTimeout);
       final text = formatAddress(marks);
       if (text != null) {
         _addressPoint = p;

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+
 import '../../core/schedule_service.dart';
 import '../alarm/alarm_jadwal.dart';
 
@@ -22,7 +23,6 @@ import 'schedule_speech.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/mic_button.dart';
 import '../../core/device_reporter.dart';
-
 
 class VoicePage extends StatefulWidget {
   const VoicePage({super.key});
@@ -237,26 +237,41 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   /// Selang antar-pemeriksaan permintaan tautan masuk.
   static const Duration _requestPollInterval = Duration(seconds: 5);
 
-   /// Kata pembuka yang boleh mendahului nama. Tambahkan kata baru di sini.
+  /// Kata pembuka yang boleh mendahului nama. Tambahkan kata baru di sini.
   static const List<String> _wakePrefixes = [
-    'hi', 'hai', 'hei', 'hey', 'hay',
-    'halo', 'hello',
-    'oke', 'ok', 'okay',
-    'permisi', 'tolong',
+    'hi',
+    'hai',
+    'hei',
+    'hey',
+    'hay',
+    'halo',
+    'hello',
+    'oke',
+    'ok',
+    'okay',
+    'permisi',
+    'tolong',
   ];
 
   /// Cara pengenal suara menuliskan nama "Alice". Tambahkan kalau ada
   /// tulisan lain yang muncul di log (`Speech recognized: "..."`).
   static const List<String> _wakeNames = [
-    'alice', 'alise', 'alis', 'elis', 'elise', 'ellis', 'alicia',
+    'alice',
+    'alise',
+    'alis',
+    'elis',
+    'elise',
+    'ellis',
+    'alicia',
   ];
 
   static final RegExp _wakePattern = RegExp(
     '\\b(${_wakePrefixes.join('|')})\\s+(${_wakeNames.join('|')})\\b',
   );
 
-  static final RegExp _bareNamePattern =
-      RegExp(r'^(alice|alise|elis|elise|ellis|alicia)\b');
+  static final RegExp _bareNamePattern = RegExp(
+    r'^(alice|alise|elis|elise|ellis|alicia)\b',
+  );
 
   static final RegExp _nonWord = RegExp(r'[^a-z0-9\s]');
   static final RegExp _spaces = RegExp(r'\s+');
@@ -278,7 +293,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     'gak',
     'enggak',
   ];
-    static const _cancelCreateWords = [
+  static const _cancelCreateWords = [
     'batal',
     'batalkan',
     'tidak jadi',
@@ -339,17 +354,25 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   static const _editFieldTitleWords = ['judul', 'nama', 'title'];
   static const _editFieldDayWords = ['hari', 'tanggal', 'kapan'];
   static const _editFieldTimeWords = ['jam', 'waktu', 'pukul'];
-  static const _editFieldRepeatWords = [
-    'pengulangan',
-    'ulang',
-    'berulang',
-  ];
+  static const _editFieldRepeatWords = ['pengulangan', 'ulang', 'berulang'];
 
   /// Apakah ucapan ini meminta memulai alur pembuatan jadwal.
-    static const _createVerbs = [
-    'buat', 'buatin', 'buatkan', 'buatkanlah', 'membuat', 'bikin', 'bikinin',
-    'bikinkan', 'tambah', 'tambahkan', 'tambahin', 'catat', 'catatkan',
-    'catetin', 'tuliskan',
+  static const _createVerbs = [
+    'buat',
+    'buatin',
+    'buatkan',
+    'buatkanlah',
+    'membuat',
+    'bikin',
+    'bikinin',
+    'bikinkan',
+    'tambah',
+    'tambahkan',
+    'tambahin',
+    'catat',
+    'catatkan',
+    'catetin',
+    'tuliskan',
   ];
 
   bool _isCreateScheduleCommand(String text) {
@@ -360,7 +383,8 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
     final words = _normalize(text).split(' ');
     final hasJadwal = words.any((w) => w == 'jadwal' || w == 'jadwalnya');
     final hasVerb = words.any(_createVerbs.contains);
-    final isEditOrDelete = _hasAnyPhrase(text, _editScheduleCommands) ||
+    final isEditOrDelete =
+        _hasAnyPhrase(text, _editScheduleCommands) ||
         _hasAnyPhrase(text, _deleteScheduleCommands);
     return hasJadwal && hasVerb && !isEditOrDelete;
   }
@@ -372,58 +396,56 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
   bool _isDeleteScheduleCommand(String text) =>
       _hasAnyPhrase(text, _deleteScheduleCommands);
 
-static const _repeatPopupCommands = [
-  'bacakan ulang',
-  'bacakan lagi',
-  'ulangi',
-  'ulang lagi',
-  'ulang pemberitahuan',
-  'bacakan pemberitahuan ini',
-  'ulangi pemberitahuan ini',
-  'bacakan popup ini',
-  'ulangi popup ini',
-  'apa isi popup ini',
-  'bacakan permintaan ini',
-  'ulangi permintaan ini',
-  'jelaskan permintaan ini',
-  'bacakan pengajuan ini',
-  'ulangi pengajuan ini',
-  'bacakan ulang jadwal',
-  'ulangi jadwal',
-  'bacakan jadwal tadi',
-  'bacakan permintaan jadwal',
-];
+  static const _repeatPopupCommands = [
+    'bacakan ulang',
+    'bacakan lagi',
+    'ulangi',
+    'ulang lagi',
+    'ulang pemberitahuan',
+    'bacakan pemberitahuan ini',
+    'ulangi pemberitahuan ini',
+    'bacakan popup ini',
+    'ulangi popup ini',
+    'apa isi popup ini',
+    'bacakan permintaan ini',
+    'ulangi permintaan ini',
+    'jelaskan permintaan ini',
+    'bacakan pengajuan ini',
+    'ulangi pengajuan ini',
+    'bacakan ulang jadwal',
+    'ulangi jadwal',
+    'bacakan jadwal tadi',
+    'bacakan permintaan jadwal',
+  ];
 
-bool _isRepeatPopupCommand(String text) =>
-    _hasAnyPhrase(text, _repeatPopupCommands);
+  bool _isRepeatPopupCommand(String text) =>
+      _hasAnyPhrase(text, _repeatPopupCommands);
 
-static const _weatherRepeatCommands = [
-  'bacakan ulang peringatan cuaca',
-  'ulangi peringatan cuaca',
-  'bacakan peringatan cuaca',
-  'peringatan cuaca tadi',
-  'ulangi peringatan cuaca ini',
-  'apa isi peringatan cuaca',
-];
+  static const _weatherRepeatCommands = [
+    'bacakan ulang peringatan cuaca',
+    'ulangi peringatan cuaca',
+    'bacakan peringatan cuaca',
+    'peringatan cuaca tadi',
+    'ulangi peringatan cuaca ini',
+    'apa isi peringatan cuaca',
+  ];
 
-bool _isWeatherRepeatCommand(String text) =>
-    _hasAnyPhrase(text, _weatherRepeatCommands);
+  bool _isWeatherRepeatCommand(String text) =>
+      _hasAnyPhrase(text, _weatherRepeatCommands);
 
-Future<void> _repeatActivePopup() async {
-  if (_disposed ||
-      _requestStage == _RequestStage.idle ||
-      (_incomingRequest == null && _incomingSchedule == null)) {
-    return;
+  Future<void> _repeatActivePopup() async {
+    if (_disposed ||
+        _requestStage == _RequestStage.idle ||
+        (_incomingRequest == null && _incomingSchedule == null)) {
+      return;
+    }
+
+    if (_requestStage == _RequestStage.confirm) {
+      await _askRequestConfirmation();
+    } else {
+      await _askRequestDecision();
+    }
   }
-
-  if (_requestStage == _RequestStage.confirm) {
-    await _askRequestConfirmation();
-  } else {
-    await _askRequestDecision();
-  }
-}
-
-
 
   /// Merapikan teks: huruf kecil, tanpa tanda baca, spasi tunggal.
   static String _normalize(String text) => text
@@ -439,8 +461,6 @@ Future<void> _repeatActivePopup() async {
     final padded = ' ${_normalize(text)} ';
     return phrases.any((p) => padded.contains(' $p '));
   }
-
-  
 
   @override
   void initState() {
@@ -476,7 +496,7 @@ Future<void> _repeatActivePopup() async {
     if (pending != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_disposed) return;
-       final type = pending['type'];
+        final type = pending['type'];
         if (type == 'weather_alert') {
           _handleWeatherAlert(pending);
         } else if (type == 'schedule_reminder') {
@@ -491,7 +511,7 @@ Future<void> _repeatActivePopup() async {
   /// Menanggapi notifikasi push. Pemeriksaan server menjadi sumber data
   /// utama, sehingga payload cukup menjadi pemicu untuk memuat ulang daftar
   /// permintaan tautan maupun permintaan jadwal.
-    void _onPushMessage(Map<String, String> data) {
+  void _onPushMessage(Map<String, String> data) {
     if (_disposed || _loggingOut) return;
     if (data['type'] == 'weather_alert') {
       _handleWeatherAlert(data);
@@ -875,7 +895,9 @@ Future<void> _repeatActivePopup() async {
   }
 
   void _createListen() {
-    if (_disposed || _createStage == _ScheduleCreateStage.idle || _createSubmitting) {
+    if (_disposed ||
+        _createStage == _ScheduleCreateStage.idle ||
+        _createSubmitting) {
       return;
     }
     _scheduleCreateListen(_postSpeechDelay);
@@ -961,7 +983,7 @@ Future<void> _repeatActivePopup() async {
         if (saysYes == saysNo) return;
         _createAnswerHandled = true;
         _createRepromptTimer?.cancel();
-                if (saysYes) {
+        if (saysYes) {
           await _createHandleConfirmation(true);
         } else {
           await _cancelCreateFlow();
@@ -1364,9 +1386,7 @@ Future<void> _repeatActivePopup() async {
   }
 
   String _editRosterSpeech() => rosterSpeech(
-    _editItems
-        .map((s) => '${s.title} pukul ${clockSpeech(s.time)}')
-        .toList(),
+    _editItems.map((s) => '${s.title} pukul ${clockSpeech(s.time)}').toList(),
   );
 
   String _editNextPrompt() {
@@ -1390,9 +1410,7 @@ Future<void> _repeatActivePopup() async {
   }
 
   void _editListen() {
-    if (_disposed ||
-        _editStage == _ScheduleEditStage.idle ||
-        _editSubmitting) {
+    if (_disposed || _editStage == _ScheduleEditStage.idle || _editSubmitting) {
       return;
     }
     _scheduleEditListen(_postSpeechDelay);
@@ -1583,7 +1601,10 @@ Future<void> _repeatActivePopup() async {
         _editRepromptTimer?.cancel();
         _editTitle = text;
         _editStage = _ScheduleEditStage.field;
-        await _speak('Judul diubah menjadi $text. Ada lagi?', then: _editListen);
+        await _speak(
+          'Judul diubah menjadi $text. Ada lagi?',
+          then: _editListen,
+        );
         return;
 
       case _ScheduleEditStage.day:
@@ -1600,7 +1621,10 @@ Future<void> _repeatActivePopup() async {
           _editDay = dayFull[date.weekday - 1];
         }
         _editStage = _ScheduleEditStage.field;
-        await _speak('Hari diubah. Ada lagi yang ingin diubah?', then: _editListen);
+        await _speak(
+          'Hari diubah. Ada lagi yang ingin diubah?',
+          then: _editListen,
+        );
         return;
 
       case _ScheduleEditStage.time:
@@ -1694,10 +1718,14 @@ Future<void> _repeatActivePopup() async {
     ];
     final t = _editTime;
     if (t != null) parts.add('pukul ${clockSpeech(formatTime(t))}');
-    final repeat = _editRepeat ??
-        (_editTarget == null ? null : RepeatTypeX.fromDb(_editTarget!.repeatType));
+    final repeat =
+        _editRepeat ??
+        (_editTarget == null
+            ? null
+            : RepeatTypeX.fromDb(_editTarget!.repeatType));
     if (repeat != null) parts.add(_editRepeatSpeech(repeat));
-    final anchor = _editAnchor ??
+    final anchor =
+        _editAnchor ??
         (_editTarget?.startDate == null
             ? null
             : DateTime.tryParse(_editTarget!.startDate!));
@@ -1729,9 +1757,10 @@ Future<void> _repeatActivePopup() async {
     }
     _editSubmitting = true;
     try {
-      final repeat =
-          _editRepeat ?? RepeatTypeX.fromDb(target.repeatType);
-      final title = _editTitle.trim().isEmpty ? target.title : _editTitle.trim();
+      final repeat = _editRepeat ?? RepeatTypeX.fromDb(target.repeatType);
+      final title = _editTitle.trim().isEmpty
+          ? target.title
+          : _editTitle.trim();
       final time = _editTime == null ? target.time : formatTime(_editTime!);
 
       DateTime? anchor = _editAnchor;
@@ -1742,8 +1771,9 @@ Future<void> _repeatActivePopup() async {
           if (idx >= 0) anchor = nextWeekday(idx + 1);
         }
       }
-      anchor ??=
-          target.startDate == null ? null : DateTime.tryParse(target.startDate!);
+      anchor ??= target.startDate == null
+          ? null
+          : DateTime.tryParse(target.startDate!);
       anchor ??= dateOnly(DateTime.now());
 
       await ScheduleService.updateOwn(
@@ -1854,9 +1884,7 @@ Future<void> _repeatActivePopup() async {
           _listeningWake = false;
           if (mounted && listening) setState(() => listening = false);
           if (fromWake) {
-            if (_wakeActive &&
-                !TtsService.instance.isSpeaking &&
-                !processing) {
+            if (_wakeActive && !TtsService.instance.isSpeaking && !processing) {
               final infra = _isSpeechInfraError(error.errorMsg);
               _scheduleWakeRestart(
                 delay: infra
@@ -1891,7 +1919,9 @@ Future<void> _repeatActivePopup() async {
         _speechLocale = await _pickLocale();
         _localeResolved = true;
       }
-      debugPrint('Speech init: available = $available, wakeActive = $_wakeActive');
+      debugPrint(
+        'Speech init: available = $available, wakeActive = $_wakeActive',
+      );
       if (available && _wakeActive) _scheduleWakeRestart();
     } catch (_) {
       debugPrint('Speech init: error');
@@ -1923,12 +1953,12 @@ Future<void> _repeatActivePopup() async {
       return;
     }
     if (_requestStage != _RequestStage.idle) {
-  await _speak(
-    'Pengenalan suara sedang bermasalah. Silakan katakan setuju atau tolak.',
-    then: _listenForRequestAnswer,
-  );
-  return;
-}
+      await _speak(
+        'Pengenalan suara sedang bermasalah. Silakan katakan setuju atau tolak.',
+        then: _listenForRequestAnswer,
+      );
+      return;
+    }
     await _speak(
       'Pengenalan suara sedang bermasalah. Silakan coba lagi sebentar lagi.',
       then: _resumeWake,
@@ -2068,7 +2098,7 @@ Future<void> _repeatActivePopup() async {
   /// timer diulang. Begitu tidak ada kata baru selama [_endOfSpeechSilence],
   /// mikrofon dihentikan dan hasil dikirim, tanpa menunggu recognizer
   /// menutup sesi sendiri.
-    void _armEndOfSpeechTimer(String words, bool isFinal) {
+  void _armEndOfSpeechTimer(String words, bool isFinal) {
     _endOfSpeechTimer?.cancel();
     if (isFinal || words.trim().isEmpty) return;
     _endOfSpeechTimer = Timer(_endOfSpeechSilence, () {
@@ -2135,7 +2165,7 @@ Future<void> _repeatActivePopup() async {
       );
       return;
     }
-        if (_speech.isListening) {
+    if (_speech.isListening) {
       if (_listeningWake && !wake) {
         // Pengguna menekan tombol mic saat sesi "wake" masih berjalan:
         // hentikan sesi wake supaya sesi perintah bisa langsung mulai.
@@ -2143,7 +2173,9 @@ Future<void> _repeatActivePopup() async {
         await _speech.cancel();
         _listeningWake = false;
       } else {
-        debugPrint('Speech beginListen($wake): still listening, retrying later');
+        debugPrint(
+          'Speech beginListen($wake): still listening, retrying later',
+        );
         _scheduleListenRetry(wake: wake);
         return;
       }
@@ -2153,7 +2185,7 @@ Future<void> _repeatActivePopup() async {
       // Tampilan langsung berubah (mikrofon merah + satu getaran) begitu
       // tombol ditekan, tanpa menunggu mikrofon siap. Bunyi klik menyusul
       // saat mikrofon benar-benar aktif (lihat status 'listening').
-      _lastSessionWasWake = wake; 
+      _lastSessionWasWake = wake;
       _listeningWake = wake;
       if (!wake && mounted) {
         setState(() => listening = true);
@@ -2216,31 +2248,31 @@ Future<void> _repeatActivePopup() async {
       _listenTimer?.cancel();
       final hardTimeout = wake ? _wakeHardTimeout : _commandHardTimeout;
       _listenTimer = Timer(hardTimeout, () {
-  if (_disposed) return;
+        if (_disposed) return;
 
-  debugPrint('Speech hard timeout ($wake): forcing stop');
+        debugPrint('Speech hard timeout ($wake): forcing stop');
 
-  if (_speech.isListening) {
-    if (wake) _listeningWake = false;
-    if (mounted && listening) {
-      setState(() => listening = false);
-    }
-    _speech.stop();
-  }
+        if (_speech.isListening) {
+          if (wake) _listeningWake = false;
+          if (mounted && listening) {
+            setState(() => listening = false);
+          }
+          _speech.stop();
+        }
 
-  // Pastikan popup tetap memberikan respons ketika pengguna diam.
-  if (!wake && _requestStage != _RequestStage.idle) {
-    Future<void>.delayed(const Duration(milliseconds: 300), () {
-      if (_disposed ||
-          _requestStage == _RequestStage.idle ||
-          _requestAnswerHandled) {
-        return;
-      }
+        // Pastikan popup tetap memberikan respons ketika pengguna diam.
+        if (!wake && _requestStage != _RequestStage.idle) {
+          Future<void>.delayed(const Duration(milliseconds: 300), () {
+            if (_disposed ||
+                _requestStage == _RequestStage.idle ||
+                _requestAnswerHandled) {
+              return;
+            }
 
-      _handleRequestSpeechEnded();
-    });
-  }
-});
+            _handleRequestSpeechEnded();
+          });
+        }
+      });
     } catch (error) {
       debugPrint('Speech listen error: $error');
       _listeningWake = false;
@@ -2262,7 +2294,8 @@ Future<void> _repeatActivePopup() async {
     }
     // Jeda hanya sisa waktu sejak aktivitas audio terakhir. Kalau sudah
     // lama sepi (mis. pengguna baru menekan tombol), langsung lanjut.
-    final remaining = _micSettleDelay - DateTime.now().difference(_lastAudioActivity);
+    final remaining =
+        _micSettleDelay - DateTime.now().difference(_lastAudioActivity);
     if (remaining > Duration.zero) await Future<void>.delayed(remaining);
   }
 
@@ -2344,7 +2377,7 @@ Future<void> _repeatActivePopup() async {
       await _repeatUnclearAnswer();
       return;
     }
-   if (_wokeByVoice) {
+    if (_wokeByVoice) {
       _wokeByVoice = false;
       HapticFeedback.lightImpact();
       _resumeWake();
@@ -2367,16 +2400,16 @@ Future<void> _repeatActivePopup() async {
       'Anda bisa bertanya tentang waktu, tanggal, cuaca, lokasi, baterai, atau jadwal. '
       'Ucapkan bantuan untuk keterangan lebih lanjut.',
       then: _resumeWake,
-    );  
+    );
   }
 
-  Future<void> _loadUserName() async {     
+  Future<void> _loadUserName() async {
     final prefs = await SharedPreferences.getInstance();
     _userName = (prefs.getString('user_name') ?? '').trim();
   }
 
   /// Sapaan memakai nama depan saja ...
- String _wakeGreeting() {
+  String _wakeGreeting() {
     final first = _userName.split(RegExp(r'\s+')).first;
     if (first.isEmpty || first.contains('@')) {
       return 'Iya, ada yang bisa saya bantu?';
@@ -2385,34 +2418,34 @@ Future<void> _repeatActivePopup() async {
   }
 
   void _maybeWake(String text, bool isFinal) {
+    if (!_wakeActive || _disposed) return;
+    final normalized = _normalize(text);
 
-  if (!_wakeActive || _disposed) return;
-  final normalized = _normalize(text);
+    if (normalized.split(' ').length > 5) return;
+    final match =
+        _wakePattern.firstMatch(normalized) ??
+        _bareNamePattern.firstMatch(normalized);
+    if (match == null) return;
 
-  if (normalized.split(' ').length > 5) return;
-  final match = _wakePattern.firstMatch(normalized) ??
-      _bareNamePattern.firstMatch(normalized);
-  if (match == null) return;
+    // Ada perintah di belakang "Hi Alice" tapi ucapan belum selesai:
+    // tunggu hasil final supaya perintahnya tidak terpotong.
+    final command = normalized.substring(match.end).trim();
+    if (command.isNotEmpty && !isFinal) return;
 
-  // Ada perintah di belakang "Hi Alice" tapi ucapan belum selesai:
-  // tunggu hasil final supaya perintahnya tidak terpotong.
-  final command = normalized.substring(match.end).trim();
-  if (command.isNotEmpty && !isFinal) return;
+    debugPrint('Wake word terdeteksi: "$normalized"');
+    _wakeActive = false;
+    _listeningWake = false;
+    _speech.cancel();
+    HapticFeedback.heavyImpact();
 
-  debugPrint('Wake word terdeteksi: "$normalized"');
-  _wakeActive = false;
-  _listeningWake = false;
-  _speech.cancel();
-  HapticFeedback.heavyImpact();
+    if (command.isNotEmpty) {
+      _handleFinal(command);
+      return;
+    }
 
-  if (command.isNotEmpty) {
-    _handleFinal(command);
-    return;
-  }
-
-  if (mounted) setState(() => listening = true);
-  _wokeByVoice = true;
-  _speak(_wakeGreeting(), then: _listenForCommand);
+    if (mounted) setState(() => listening = true);
+    _wokeByVoice = true;
+    _speak(_wakeGreeting(), then: _listenForCommand);
   }
 
   Future<void> _toggle() async {
@@ -2456,7 +2489,8 @@ Future<void> _repeatActivePopup() async {
   /// "keluar" yang kedua dianggap jawaban konfirmasi dan membatalkan keluar.
   bool _isDuplicateFinal(String text) {
     final now = DateTime.now();
-    final duplicate = text == _lastFinalText &&
+    final duplicate =
+        text == _lastFinalText &&
         now.difference(_lastFinalAt) < const Duration(seconds: 2);
     _lastFinalText = text;
     _lastFinalAt = now;
@@ -2482,14 +2516,14 @@ Future<void> _repeatActivePopup() async {
     await _speech.cancel();
 
     if (_requestStage != _RequestStage.idle) {
-    if (_isRepeatPopupCommand(text)) {
-      await _repeatActivePopup();
+      if (_isRepeatPopupCommand(text)) {
+        await _repeatActivePopup();
+        return;
+      }
+
+      await _handleRequestAnswer(text);
       return;
     }
-
-    await _handleRequestAnswer(text);
-    return;
-  }
     if (_createStage != _ScheduleCreateStage.idle) {
       if (_isRepeatPopupCommand(text)) {
         await _repeatActivePopup();
@@ -2517,8 +2551,10 @@ Future<void> _repeatActivePopup() async {
       return;
     }
     if (_isDeleteScheduleCommand(text)) {
-      final name =
-          extractScheduleNameAfterCommand(text, _deleteScheduleCommands);
+      final name = extractScheduleNameAfterCommand(
+        text,
+        _deleteScheduleCommands,
+      );
       await _startEditScheduleFlow(delete: true, spokenName: name);
       return;
     }
@@ -2607,7 +2643,8 @@ Future<void> _repeatActivePopup() async {
     await _safely(() => TtsService.instance.speak('Baik, sampai jumpa.'));
     await Future<void>.delayed(const Duration(milliseconds: 150));
     final deadline = DateTime.now().add(const Duration(seconds: 3));
-    while (TtsService.instance.isSpeaking && DateTime.now().isBefore(deadline)) {
+    while (TtsService.instance.isSpeaking &&
+        DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     await _safely(() => TtsService.instance.stop());
@@ -2616,6 +2653,10 @@ Future<void> _repeatActivePopup() async {
   Future<void> _performLogout() async {
     if (_loggingOut) return;
     _loggingOut = true;
+
+    // Hentikan pengiriman data perangkat supaya perangkat tidak terus
+    // mencoba mengirim dengan token yang sebentar lagi dihapus.
+    DeviceReporter.stop();
 
     // Hentikan semua aktivitas lain lebih dulu.
     _wakeActive = false;
@@ -2634,7 +2675,7 @@ Future<void> _repeatActivePopup() async {
 
     // Lepaskan HP ini dari akun dulu, selagi token sesi masih tersimpan.
     // Dibatasi 3 detik supaya keluar tidak tertahan kalau server mati.
-        await _safely(
+    await _safely(
       () => NotificationService.unregisterCurrentDevice().timeout(
         const Duration(seconds: 3),
       ),
@@ -2687,7 +2728,9 @@ Future<void> _repeatActivePopup() async {
   Future<void> _submitQuestion(String question) async {
     final text = question.trim();
     if (text.isEmpty || processing) {
-      debugPrint('Pertanyaan diabaikan (kosong=${text.isEmpty}, processing=$processing)');
+      debugPrint(
+        'Pertanyaan diabaikan (kosong=${text.isEmpty}, processing=$processing)',
+      );
       return;
     }
     debugPrint('Kirim ke server: "$text"');
@@ -2753,6 +2796,7 @@ Future<void> _repeatActivePopup() async {
   @override
   void dispose() {
     _disposed = true;
+    DeviceReporter.stop();
     AlarmJadwal.aktif.removeListener(_onAlarm);
     WidgetsBinding.instance.removeObserver(this);
     _requestPollTimer?.cancel();
@@ -2783,6 +2827,7 @@ Future<void> _repeatActivePopup() async {
       if (!_loggingOut) {
         _startRequestPolling();
         unawaited(_checkReadiness());
+        DeviceReporter.triggerNow();
       }
     } else {
       // Berhenti memeriksa saat aplikasi tidak di depan, supaya tidak
@@ -2810,7 +2855,7 @@ Future<void> _repeatActivePopup() async {
       return;
     }
     if (_requestStage != _RequestStage.idle) return;
-        if (AlarmJadwal.aktif.value) return;
+    if (AlarmJadwal.aktif.value) return;
     _requestCheckInFlight = true;
     try {
       final linkRequests = await IncomingRequestService.fetchIncoming();
@@ -2908,91 +2953,93 @@ Future<void> _repeatActivePopup() async {
   }
 
   String get _activeCompanionName =>
-      _incomingSchedule?.companionName ?? _incomingRequest?.companionName ?? 'pendamping';
+      _incomingSchedule?.companionName ??
+      _incomingRequest?.companionName ??
+      'pendamping';
 
-String? get _activeScheduleSummary {
-  final request = _incomingSchedule;
-  if (request == null) return null;
+  String? get _activeScheduleSummary {
+    final request = _incomingSchedule;
+    if (request == null) return null;
 
-  final action = _scheduleActionLabel(request.action);
-  final title = (request.title ?? '').trim();
+    final action = _scheduleActionLabel(request.action);
+    final title = (request.title ?? '').trim();
 
-  final lines = <String>[
-  'Permintaan $action jadwal',
-  'Nama jadwal: ${title.isEmpty ? 'Tidak tersedia' : title}',
-];
+    final lines = <String>[
+      'Permintaan $action jadwal',
+      'Nama jadwal: ${title.isEmpty ? 'Tidak tersedia' : title}',
+    ];
 
-final description = (request.description ?? '').trim();
+    final description = (request.description ?? '').trim();
 
-if (description.isNotEmpty) {
-  lines.add('Keterangan: $description');
-}
+    if (description.isNotEmpty) {
+      lines.add('Keterangan: $description');
+    }
 
-  final time = (request.time ?? '').trim();
-  if (time.isNotEmpty) {
-    lines.add('Waktu: $time');
+    final time = (request.time ?? '').trim();
+    if (time.isNotEmpty) {
+      lines.add('Waktu: $time');
+    }
+
+    final day = (request.day ?? '').trim();
+    if (day.isNotEmpty) {
+      lines.add('Hari: $day');
+    }
+
+    final startDate = (request.startDate ?? '').trim();
+    if (startDate.isNotEmpty) {
+      lines.add('Tanggal mulai: $startDate');
+    }
+
+    final repeat = _scheduleRepeatSpeech(request.repeatType ?? '');
+    if (repeat.isNotEmpty) {
+      lines.add('Pengulangan: $repeat');
+    }
+
+    final reminder = request.reminderMinutes ?? 0;
+    if (reminder > 0) {
+      lines.add('Pengingat: $reminder menit sebelum jadwal dimulai');
+    }
+
+    return lines.join('\n');
   }
-
-  final day = (request.day ?? '').trim();
-  if (day.isNotEmpty) {
-    lines.add('Hari: $day');
-  }
-
-  final startDate = (request.startDate ?? '').trim();
-  if (startDate.isNotEmpty) {
-    lines.add('Tanggal mulai: $startDate');
-  }
-
-  final repeat = _scheduleRepeatSpeech(request.repeatType ?? '');
-  if (repeat.isNotEmpty) {
-    lines.add('Pengulangan: $repeat');
-  }
-
-  final reminder = request.reminderMinutes ?? 0;
-  if (reminder > 0) {
-    lines.add('Pengingat: $reminder menit sebelum jadwal dimulai');
-  }
-
-  return lines.join('\n');
-}
 
   String _scheduleActionLabel(String action) {
-  switch (action.toLowerCase()) {
-    case 'add':
-    case 'create':
-    case 'tambah':
-      return 'penambahan';
-    case 'edit':
-    case 'update':
-    case 'ubah':
-      return 'perubahan';
-    case 'delete':
-    case 'remove':
-    case 'hapus':
-      return 'penghapusan';
-    default:
-      return 'pengajuan';
+    switch (action.toLowerCase()) {
+      case 'add':
+      case 'create':
+      case 'tambah':
+        return 'penambahan';
+      case 'edit':
+      case 'update':
+      case 'ubah':
+        return 'perubahan';
+      case 'delete':
+      case 'remove':
+      case 'hapus':
+        return 'penghapusan';
+      default:
+        return 'pengajuan';
+    }
   }
-}
 
-String _scheduleActionInstruction(String action) {
-  switch (action.toLowerCase()) {
-    case 'add':
-    case 'create':
-    case 'tambah':
-      return 'menambahkan';
-    case 'edit':
-    case 'update':
-    case 'ubah':
-      return 'mengubah';
-    case 'delete':
-    case 'remove':
-    case 'hapus':
-      return 'menghapus';
-    default:
-      return 'mengajukan';
+  String _scheduleActionInstruction(String action) {
+    switch (action.toLowerCase()) {
+      case 'add':
+      case 'create':
+      case 'tambah':
+        return 'menambahkan';
+      case 'edit':
+      case 'update':
+      case 'ubah':
+        return 'mengubah';
+      case 'delete':
+      case 'remove':
+      case 'hapus':
+        return 'menghapus';
+      default:
+        return 'mengajukan';
+    }
   }
-}
 
   String _scheduleRepeatSpeech(String repeatType) {
     switch (repeatType.toLowerCase()) {
@@ -3020,66 +3067,66 @@ String _scheduleActionInstruction(String action) {
   }
 
   String _scheduleSpeech(ScheduleRequestRecord request) {
-  final action = _scheduleActionLabel(request.action);
-  final instruction = _scheduleActionInstruction(request.action);
+    final action = _scheduleActionLabel(request.action);
+    final instruction = _scheduleActionInstruction(request.action);
 
-  final titleValue = (request.title ?? '').trim();
-  final title = titleValue.isEmpty
-      ? 'jadwal yang sudah tersimpan'
-      : 'jadwal $titleValue';
+    final titleValue = (request.title ?? '').trim();
+    final title = titleValue.isEmpty
+        ? 'jadwal yang sudah tersimpan'
+        : 'jadwal $titleValue';
 
-  if (action == 'penghapusan') {
-    return '${request.companionName} mengajukan permintaan '
-        '$action jadwal. '
-        '${request.companionName} ingin $instruction $title. '
-        'Katakan setuju untuk menyetujui penghapusan, '
-        'atau tolak untuk menolak.';
+    if (action == 'penghapusan') {
+      return '${request.companionName} mengajukan permintaan '
+          '$action jadwal. '
+          '${request.companionName} ingin $instruction $title. '
+          'Katakan setuju untuk menyetujui penghapusan, '
+          'atau tolak untuk menolak.';
+    }
+
+    final parts = <String>[
+      '${request.companionName} mengajukan permintaan $action jadwal. '
+          '${request.companionName} ingin $instruction $title',
+    ];
+
+    final time = (request.time ?? '').trim();
+    if (time.isNotEmpty) parts.add('pukul $time');
+
+    final day = (request.day ?? '').trim();
+    if (day.isNotEmpty) parts.add('hari $day');
+
+    final startDate = (request.startDate ?? '').trim();
+    if (startDate.isNotEmpty) {
+      parts.add('mulai tanggal $startDate');
+    }
+
+    final repeat = _scheduleRepeatSpeech(request.repeatType ?? '');
+    if (repeat.isNotEmpty) parts.add('pengulangan $repeat');
+
+    final reminderMinutes = request.reminderMinutes ?? 0;
+    if (reminderMinutes > 0) {
+      parts.add('pengingat $reminderMinutes menit sebelum jadwal dimulai');
+    }
+
+    return '${parts.join(', ')}. '
+        'Katakan setuju untuk menerima, atau tolak untuk menolak.';
   }
-
-  final parts = <String>[
-    '${request.companionName} mengajukan permintaan $action jadwal. '
-        '${request.companionName} ingin $instruction $title',
-  ];
-
-  final time = (request.time ?? '').trim();
-  if (time.isNotEmpty) parts.add('pukul $time');
-
-  final day = (request.day ?? '').trim();
-  if (day.isNotEmpty) parts.add('hari $day');
-
-  final startDate = (request.startDate ?? '').trim();
-  if (startDate.isNotEmpty) {
-    parts.add('mulai tanggal $startDate');
-  }
-
-  final repeat = _scheduleRepeatSpeech(request.repeatType ?? '');
-  if (repeat.isNotEmpty) parts.add('pengulangan $repeat');
-
-  final reminderMinutes = request.reminderMinutes ?? 0;
-  if (reminderMinutes > 0) {
-    parts.add('pengingat $reminderMinutes menit sebelum jadwal dimulai');
-  }
-
-  return '${parts.join(', ')}. '
-      'Katakan setuju untuk menerima, atau tolak untuk menolak.';
-}
 
   Future<void> _askRequestDecision() async {
-  if (_disposed) return;
+    if (_disposed) return;
 
-  final schedule = _incomingSchedule;
-  final prompt = schedule != null
-      ? _scheduleSpeech(schedule)
-      : _incomingRequest == null
-          ? ''
-          : 'Ada permintaan tautan dari '
+    final schedule = _incomingSchedule;
+    final prompt = schedule != null
+        ? _scheduleSpeech(schedule)
+        : _incomingRequest == null
+        ? ''
+        : 'Ada permintaan tautan dari '
               '${_incomingRequest!.companionName}. '
               'Katakan setuju untuk menerima, atau tolak untuk menolak.';
 
-  if (prompt.isEmpty) return;
+    if (prompt.isEmpty) return;
 
-  await _speak(prompt, then: _listenForRequestAnswer);
-}
+    await _speak(prompt, then: _listenForRequestAnswer);
+  }
 
   void _listenForRequestAnswer() {
     if (_disposed ||
@@ -3091,155 +3138,147 @@ String _scheduleActionInstruction(String action) {
     _scheduleRequestListen(_postSpeechDelay);
   }
 
- 
-void _scheduleRequestReprompt() {
-  if (_disposed || _requestStage == _RequestStage.idle) return;
+  void _scheduleRequestReprompt() {
+    if (_disposed || _requestStage == _RequestStage.idle) return;
 
-  _requestRepromptTimer?.cancel();
+    _requestRepromptTimer?.cancel();
 
-  _requestRepromptTimer = Timer(
-    const Duration(milliseconds: 20),
-    () async {
+    _requestRepromptTimer = Timer(const Duration(milliseconds: 20), () async {
       if (_disposed || _requestStage == _RequestStage.idle) return;
 
       await _speak(
         'Saya tidak mendengar apa-apa. Silakan katakan setuju atau tolak.',
         then: _listenForRequestAnswer,
       );
-    },
-  );
-}
-
+    });
+  }
 
   /// Menjadwalkan satu sesi mendengar untuk dialog permintaan.
   /// Menjadwalkan satu sesi mendengar untuk dialog permintaan.
-void _scheduleRequestListen(Duration delay) {
-  _requestRepromptTimer?.cancel();
+  void _scheduleRequestListen(Duration delay) {
+    _requestRepromptTimer?.cancel();
 
-  _requestRepromptTimer = Timer(delay, () {
-    if (_disposed ||
-        _requestStage == _RequestStage.idle ||
-        _requestSubmitting) {
-      return;
-    }
+    _requestRepromptTimer = Timer(delay, () {
+      if (_disposed ||
+          _requestStage == _RequestStage.idle ||
+          _requestSubmitting) {
+        return;
+      }
 
-    // Jika TTS masih berbicara atau mikrofon belum siap,
-    // coba kembali setelah jeda singkat.
-    if (TtsService.instance.isSpeaking ||
-        listening ||
-        _startingListen ||
-        _speech.isListening) {
-      _scheduleRequestListen(
-        const Duration(milliseconds: 300),
-      );
-      return;
-    }
+      // Jika TTS masih berbicara atau mikrofon belum siap,
+      // coba kembali setelah jeda singkat.
+      if (TtsService.instance.isSpeaking ||
+          listening ||
+          _startingListen ||
+          _speech.isListening) {
+        _scheduleRequestListen(const Duration(milliseconds: 300));
+        return;
+      }
 
-    // Bersihkan jawaban sesi sebelumnya sebelum mulai mendengar lagi.
-    _lastRequestHeard = '';
-    _requestAnswerHandled = false;
+      // Bersihkan jawaban sesi sebelumnya sebelum mulai mendengar lagi.
+      _lastRequestHeard = '';
+      _requestAnswerHandled = false;
 
-    _beginListen(wake: false);
-  });
-}
-
-
-bool? _parseCurrentRequestAnswer(String text) {
-  if (_requestStage == _RequestStage.decide) {
-    return parseRequestDecision(text);
+      _beginListen(wake: false);
+    });
   }
 
-  if (_requestStage == _RequestStage.confirm) {
-    final saysYes = _hasAnyPhrase(text, _yesWords);
-    final saysNo = _hasAnyPhrase(text, _noWords);
+  bool? _parseCurrentRequestAnswer(String text) {
+    if (_requestStage == _RequestStage.decide) {
+      return parseRequestDecision(text);
+    }
 
-    if (saysYes == saysNo) return null;
+    if (_requestStage == _RequestStage.confirm) {
+      final saysYes = _hasAnyPhrase(text, _yesWords);
+      final saysNo = _hasAnyPhrase(text, _noWords);
 
-    return saysYes;
+      if (saysYes == saysNo) return null;
+
+      return saysYes;
+    }
+
+    return null;
   }
 
-  return null;
-}
   /// Menangani ucapan selama dialog permintaan (termasuk hasil sementara).
   ///
   /// Hasil sementara dipakai supaya jawaban pendek seperti "ya" langsung
   /// ditanggapi, tanpa menunggu hasil final yang sering tidak datang.
 
-Future<void> _onRequestSpeech(String raw) async {
-  if (_disposed ||
-      _requestSubmitting ||
-      _requestAnswerHandled ||
-      _requestStage == _RequestStage.idle) {
-    return;
-  }
+  Future<void> _onRequestSpeech(String raw) async {
+    if (_disposed ||
+        _requestSubmitting ||
+        _requestAnswerHandled ||
+        _requestStage == _RequestStage.idle) {
+      return;
+    }
 
-  final text = raw.trim();
-  if (text.isEmpty) return;
+    final text = raw.trim();
+    if (text.isEmpty) return;
 
-  if (_looksLikePromptEcho(text)) {
-    debugPrint('[permintaan] abaikan gema prompt: "$text"');
-    return;
-  }
+    if (_looksLikePromptEcho(text)) {
+      debugPrint('[permintaan] abaikan gema prompt: "$text"');
+      return;
+    }
 
-  // Periksa perintah untuk mengulangi pemberitahuan popup.
-  // Harus diperiksa sebelum jawaban Setuju/Tolak.
-  if (_isRepeatPopupCommand(text)) {
-    debugPrint('[permintaan] perintah ulang pemberitahuan: "$text"');
+    // Periksa perintah untuk mengulangi pemberitahuan popup.
+    // Harus diperiksa sebelum jawaban Setuju/Tolak.
+    if (_isRepeatPopupCommand(text)) {
+      debugPrint('[permintaan] perintah ulang pemberitahuan: "$text"');
+
+      _requestAnswerHandled = true;
+      _requestRepromptTimer?.cancel();
+      _endOfSpeechTimer?.cancel();
+
+      await _repeatActivePopup();
+      return;
+    }
+
+    _lastRequestHeard = text;
+
+    if (_parseCurrentRequestAnswer(text) == null) {
+      return;
+    }
 
     _requestAnswerHandled = true;
     _requestRepromptTimer?.cancel();
-    _endOfSpeechTimer?.cancel();
 
-    await _repeatActivePopup();
-    return;
+    await _handleRequestAnswer(text);
   }
-
-  _lastRequestHeard = text;
-
-  if (_parseCurrentRequestAnswer(text) == null) {
-    return;
-  }
-
-  _requestAnswerHandled = true;
-  _requestRepromptTimer?.cancel();
-
-  await _handleRequestAnswer(text);
-}
-
 
   /// Dipanggil saat sesi mendengar dialog berakhir (status selesai/error).
   ///
   /// Kalau sempat tertangkap ucapan yang memuat pilihan, pakai itu dulu.
   /// Kalau tidak, baru minta ulang — atau arahkan ke tombol bila error.
   Future<void> _handleRequestSpeechEnded({String? errorCode}) async {
-  if (_disposed || _requestStage == _RequestStage.idle) return;
-  if (_requestAnswerHandled) return;
+    if (_disposed || _requestStage == _RequestStage.idle) return;
+    if (_requestAnswerHandled) return;
 
-  if (_lastRequestHeard.isNotEmpty &&
-      _parseCurrentRequestAnswer(_lastRequestHeard) != null) {
-    await _onRequestSpeech(_lastRequestHeard);
-    return;
-  }
-
-  if (errorCode != null) {
-    _requestRepromptTimer?.cancel();
-
-    if (_isSpeechInfraError(errorCode)) {
-      await _speak(
-        'Pengenalan suara sedang bermasalah. Silakan coba jawab kembali.',
-        then: _listenForRequestAnswer,
-      );
-    } else {
-      _scheduleRequestReprompt();
+    if (_lastRequestHeard.isNotEmpty &&
+        _parseCurrentRequestAnswer(_lastRequestHeard) != null) {
+      await _onRequestSpeech(_lastRequestHeard);
+      return;
     }
 
-    return;
-  }
+    if (errorCode != null) {
+      _requestRepromptTimer?.cancel();
 
-  if (!TtsService.instance.isSpeaking) {
-    _scheduleRequestReprompt();
+      if (_isSpeechInfraError(errorCode)) {
+        await _speak(
+          'Pengenalan suara sedang bermasalah. Silakan coba jawab kembali.',
+          then: _listenForRequestAnswer,
+        );
+      } else {
+        _scheduleRequestReprompt();
+      }
+
+      return;
+    }
+
+    if (!TtsService.instance.isSpeaking) {
+      _scheduleRequestReprompt();
+    }
   }
-}
 
   /// Apakah [text] tampak sebagai gema prompt yang baru dibacakan?
   ///
@@ -3259,23 +3298,23 @@ Future<void> _onRequestSpeech(String raw) async {
   /// Tahap "decide"  : setuju/tolak -> lanjut ke konfirmasi.
   /// Tahap "confirm" : ya = kirim jawaban, tidak = kembali ke pertanyaan awal.
   Future<void> _handleRequestAnswer(String text) async {
-  final choice = _parseCurrentRequestAnswer(text);
+    final choice = _parseCurrentRequestAnswer(text);
 
-  if (choice == null) {
-    await _repeatUnclearAnswer();
-    return;
-  }
+    if (choice == null) {
+      await _repeatUnclearAnswer();
+      return;
+    }
 
-  if (_requestStage == _RequestStage.decide) {
-    await _goToConfirmation(choice);
-  } else if (_requestStage == _RequestStage.confirm) {
-    if (choice) {
-      await _submitRequestResponse();
-    } else {
-      await _backToDecision();
+    if (_requestStage == _RequestStage.decide) {
+      await _goToConfirmation(choice);
+    } else if (_requestStage == _RequestStage.confirm) {
+      if (choice) {
+        await _submitRequestResponse();
+      } else {
+        await _backToDecision();
+      }
     }
   }
-}
 
   /// Ucapan tidak dikenali: minta ulang sesuai tahap yang sedang berjalan.
   Future<void> _repeatUnclearAnswer() async {
@@ -3323,31 +3362,31 @@ Future<void> _onRequestSpeech(String raw) async {
   }
 
   Future<void> _askRequestConfirmation() async {
-  final accept = _requestAccept;
+    final accept = _requestAccept;
 
-  if (accept == null ||
-      _disposed ||
-      (_incomingRequest == null && _incomingSchedule == null)) {
-    return;
+    if (accept == null ||
+        _disposed ||
+        (_incomingRequest == null && _incomingSchedule == null)) {
+      return;
+    }
+
+    final option = accept ? 'menerima' : 'menolak';
+
+    String kind;
+
+    if (_incomingSchedule != null) {
+      final action = _scheduleActionLabel(_incomingSchedule!.action);
+      kind = 'permintaan $action jadwal';
+    } else {
+      kind = 'tautan';
+    }
+
+    final prompt =
+        'Anda memilih $option $kind dari $_activeCompanionName. '
+        'Yakin? Katakan ya untuk melanjutkan, atau tidak untuk membatalkan.';
+
+    await _speak(prompt, then: _listenForRequestAnswer);
   }
-
-  final option = accept ? 'menerima' : 'menolak';
-
-  String kind;
-
-  if (_incomingSchedule != null) {
-    final action = _scheduleActionLabel(_incomingSchedule!.action);
-    kind = 'permintaan $action jadwal';
-  } else {
-    kind = 'tautan';
-  }
-
-  final prompt =
-      'Anda memilih $option $kind dari $_activeCompanionName. '
-      'Yakin? Katakan ya untuk melanjutkan, atau tidak untuk membatalkan.';
-
-  await _speak(prompt, then: _listenForRequestAnswer);
-}
 
   /// Mengirim jawaban akhir ke server lalu membacakan hasilnya.
   Future<void> _submitRequestResponse() async {
@@ -3355,7 +3394,8 @@ Future<void> _onRequestSpeech(String raw) async {
     final scheduleRequest = _incomingSchedule;
     final accept = _requestAccept;
     if ((linkRequest == null && scheduleRequest == null) ||
-        accept == null || _disposed) {
+        accept == null ||
+        _disposed) {
       return;
     }
 
@@ -3384,29 +3424,29 @@ Future<void> _onRequestSpeech(String raw) async {
       _closeRequestDialog();
       String message;
 
-if (scheduleRequest == null) {
-  message = accept
-      ? 'Baik, Anda menerima tautan dari ${linkRequest!.companionName}. Sekarang Anda sudah terhubung.'
-      : 'Baik, Anda menolak tautan dari ${linkRequest!.companionName}.';
-} else {
-  final action = _scheduleActionLabel(scheduleRequest.action);
+      if (scheduleRequest == null) {
+        message = accept
+            ? 'Baik, Anda menerima tautan dari ${linkRequest!.companionName}. Sekarang Anda sudah terhubung.'
+            : 'Baik, Anda menolak tautan dari ${linkRequest!.companionName}.';
+      } else {
+        final action = _scheduleActionLabel(scheduleRequest.action);
 
-  if (action == 'penghapusan') {
-    message = accept
-        ? 'Baik, Anda menyetujui permintaan penghapusan jadwal dari ${scheduleRequest.companionName}.'
-        : 'Baik, Anda menolak permintaan penghapusan jadwal dari ${scheduleRequest.companionName}.';
-  } else if (action == 'perubahan') {
-    message = accept
-        ? 'Baik, Anda menyetujui permintaan perubahan jadwal dari ${scheduleRequest.companionName}.'
-        : 'Baik, Anda menolak permintaan perubahan jadwal dari ${scheduleRequest.companionName}.';
-  } else {
-    message = accept
-        ? 'Baik, Anda menyetujui permintaan penambahan jadwal dari ${scheduleRequest.companionName}.'
-        : 'Baik, Anda menolak permintaan penambahan jadwal dari ${scheduleRequest.companionName}.';
-  }
-}
+        if (action == 'penghapusan') {
+          message = accept
+              ? 'Baik, Anda menyetujui permintaan penghapusan jadwal dari ${scheduleRequest.companionName}.'
+              : 'Baik, Anda menolak permintaan penghapusan jadwal dari ${scheduleRequest.companionName}.';
+        } else if (action == 'perubahan') {
+          message = accept
+              ? 'Baik, Anda menyetujui permintaan perubahan jadwal dari ${scheduleRequest.companionName}.'
+              : 'Baik, Anda menolak permintaan perubahan jadwal dari ${scheduleRequest.companionName}.';
+        } else {
+          message = accept
+              ? 'Baik, Anda menyetujui permintaan penambahan jadwal dari ${scheduleRequest.companionName}.'
+              : 'Baik, Anda menolak permintaan penambahan jadwal dari ${scheduleRequest.companionName}.';
+        }
+      }
 
-await _speak(message, then: _resumeWake);
+      await _speak(message, then: _resumeWake);
     } on RequestRespondException catch (error) {
       if (_disposed) return;
       debugPrint('[permintaan] gagal mengirim: $error (gone=${error.gone})');
@@ -3801,14 +3841,13 @@ class _RequestOverlay extends StatelessWidget {
     return 'Anda bisa menjawab dengan suara: “Ya” atau “tidak”';
   }
 
-    IconData get _icon {
+  IconData get _icon {
     if (!confirmation) {
-      return _isSchedule
-          ? Icons.calendar_month_rounded
-          : Icons.link_rounded;
+      return _isSchedule ? Icons.calendar_month_rounded : Icons.link_rounded;
     }
     return accepting ? Icons.check_rounded : Icons.close_rounded;
   }
+
   String get _primaryLabel {
     if (!confirmation) return 'Setuju';
     return accepting ? 'Ya, terima' : 'Ya, tolak';
@@ -3835,10 +3874,10 @@ class _RequestOverlay extends StatelessWidget {
       explicitChildNodes: true,
       namesRoute: true,
       label: confirmation
-    ? 'Konfirmasi jawaban untuk permintaan dari $companionName'
-    : _isSchedule
-        ? 'Permintaan jadwal dari $companionName'
-        : 'Permintaan tautan dari $companionName',
+          ? 'Konfirmasi jawaban untuk permintaan dari $companionName'
+          : _isSchedule
+          ? 'Permintaan jadwal dari $companionName'
+          : 'Permintaan tautan dari $companionName',
       child: Stack(
         children: [
           Positioned.fill(
@@ -3877,11 +3916,7 @@ class _RequestOverlay extends StatelessWidget {
                                   )
                                 // Konfirmasi terima/tolak dan permintaan
                                 // jadwal: tetap memakai ikon bawaan.
-                                : Icon(
-                                    _icon,
-                                    color: Colors.white,
-                                    size: 64,
-                                  ),
+                                : Icon(_icon, color: Colors.white, size: 64),
                           ),
                         ),
                         const SizedBox(height: 22),
@@ -3934,54 +3969,51 @@ class _RequestOverlay extends StatelessWidget {
                                     .split('\n')
                                     .skip(1)
                                     .where((line) => line.trim().isNotEmpty)
-                                    .map(
-                                      (line) {
-                                        final parts = line.split(':');
-                                        final hasLabel = parts.length > 1;
+                                    .map((line) {
+                                      final parts = line.split(':');
+                                      final hasLabel = parts.length > 1;
 
-                                        return Padding(
-                                          padding: const EdgeInsets.only(
-                                            bottom: 10,
-                                          ),
-                                          child: Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Expanded(
-                                                flex: 4,
-                                                child: Text(
-                                                  hasLabel
-                                                      ? parts.first.trim()
-                                                      : '',
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    color: Color(0xFF777777),
-                                                  ),
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 10,
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(
+                                              flex: 4,
+                                              child: Text(
+                                                hasLabel
+                                                    ? parts.first.trim()
+                                                    : '',
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color: Color(0xFF777777),
                                                 ),
                                               ),
-                                              Expanded(
-                                                flex: 6,
-                                                child: Text(
-                                                  hasLabel
-                                                      ? parts
+                                            ),
+                                            Expanded(
+                                              flex: 6,
+                                              child: Text(
+                                                hasLabel
+                                                    ? parts
                                                           .skip(1)
                                                           .join(':')
                                                           .trim()
-                                                      : line,
-                                                  textAlign: TextAlign.right,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight:
-                                                        FontWeight.w500,
-                                                    color: Color(0xFF333333),
-                                                  ),
+                                                    : line,
+                                                textAlign: TextAlign.right,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: Color(0xFF333333),
                                                 ),
                                               ),
-                                            ],
-                                          ),
-                                        );
-                                      },
-                                    ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }),
                               ],
                             ),
                           ),

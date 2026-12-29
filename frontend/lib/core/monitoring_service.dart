@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'api_config.dart';
 
 double? _toDouble(dynamic v) {
@@ -27,6 +29,12 @@ class MonitoringRecord {
   final double? temperature; // derajat Celsius
   final String? lastSeenAt; // 'YYYY-MM-DDTHH:MM:SS'
 
+  /// True kalau perangkat masih mengirim heartbeat dan tidak logout.
+  final bool isOnline;
+
+  /// Umur data terakhir menurut jam server (detik). Null kalau belum ada.
+  final int? secondsSinceSeen;
+
   const MonitoringRecord({
     required this.tunanetraId,
     this.latitude,
@@ -35,12 +43,20 @@ class MonitoringRecord {
     this.batteryLevel,
     this.temperature,
     this.lastSeenAt,
+    this.isOnline = false,
+    this.secondsSinceSeen,
   });
 
   bool get hasLocation => latitude != null && longitude != null;
 
   factory MonitoringRecord.fromJson(Map<String, dynamic> j) {
     final address = j['address']?.toString().trim();
+    final lastSeen = j['last_seen_at']?.toString();
+    final onlineRaw = j['is_online'];
+    final online = onlineRaw == null
+        ? _onlineFromLastSeen(lastSeen)
+        : onlineRaw == true || onlineRaw == 1 || onlineRaw == 'true';
+
     return MonitoringRecord(
       tunanetraId: (j['tunanetra_id'] ?? '').toString(),
       latitude: _toDouble(j['latitude']),
@@ -48,9 +64,20 @@ class MonitoringRecord {
       address: (address == null || address.isEmpty) ? null : address,
       batteryLevel: _toInt(j['battery_level']),
       temperature: _toDouble(j['temperature']),
-      lastSeenAt: j['last_seen_at']?.toString(),
+      lastSeenAt: lastSeen,
+      isOnline: online,
+      secondsSinceSeen: _toInt(j['seconds_since_seen']),
     );
   }
+}
+
+/// Cadangan kalau backend lama belum mengirim `is_online`.
+bool _onlineFromLastSeen(String? lastSeen) {
+  if (lastSeen == null) return false;
+  final parsed = DateTime.tryParse(lastSeen);
+  if (parsed == null) return false;
+  final age = DateTime.now().difference(parsed).inSeconds;
+  return age >= 0 && age <= 45;
 }
 
 class MonitoringService {

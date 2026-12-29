@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"alice-backend/internal/shared/audit"
+	"alice-backend/internal/shared/sessiontoken"
 	"alice-backend/internal/shared/validation"
 	"alice-backend/internal/user"
 
@@ -262,10 +263,27 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (*RegisterResu
 }
 
 // Logout mencabut token sesi sehingga tidak bisa dipakai lagi.
+//
+// Sebelum sesi dihapus, akun tunanetra yang sedang login ditandai offline
+// supaya pendamping langsung melihat status "Nonaktif" tanpa menunggu
+// heartbeat timeout. Kegagalan penandaan tidak boleh menggagalkan logout.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return invalid("token sesi wajib diisi")
+	}
+	if s.pool != nil {
+		if _, err := s.pool.Exec(ctx, `
+			UPDATE public.visually_impaired v
+			SET is_online = false
+			FROM public."session" s
+			WHERE s.user_id = v.user_id
+			  AND s.session_token = $1`,
+			sessiontoken.Hash(token),
+		); err != nil {
+			// Biarkan logout tetap jalan; heartbeat timeout akan
+			// menandai perangkat offline juga.
+		}
 	}
 	return s.sessions.DeleteByToken(ctx, token)
 }
